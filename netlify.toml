@@ -1,8 +1,10 @@
 [build]
   # Build command
-  command = "npm run build"
+  command = "npm ci && npm run build"
   # Directory to publish (the build output folder)
   publish = "dist"
+  # Node.js version
+  environment = { NODE_VERSION = "18" }
 
 # Redirect all requests to index.html for client-side routing
 [[redirects]]
