@@ -18,6 +18,41 @@ export default defineConfig(({ mode }) => {
         alias: {
           '@': path.resolve(__dirname, '.'),
         }
+      },
+      build: {
+        chunkSizeWarningLimit: 1000,
+        rollupOptions: {
+          output: {
+            manualChunks: {
+              // Vendor chunks
+              'vendor-react': ['react', 'react-dom'],
+              'vendor-charts': ['recharts', 'react-google-charts'],
+              'vendor-ui': ['lucide-react', 'framer-motion'],
+              'vendor-utils': ['xlsx'],
+              
+              // App chunks
+              'pages': [
+                './pages/DashboardPage.tsx',
+                './pages/StudentsPage.tsx',
+                './pages/PartnersPage.tsx',
+                './pages/ReportsPage.tsx',
+                './pages/SettingsPage.tsx',
+                './pages/SupportPage.tsx'
+              ],
+              'components': [
+                './components/common/StudentsTable.tsx',
+                './components/common/StatCard.tsx',
+                './components/common/RiskDistributor.tsx',
+                './components/layout/Header.tsx',
+                './components/layout/Sidebar.tsx'
+              ],
+              'dashboards': [
+                './partner-dashboard/PartnerApp.tsx',
+                './student-dashboard/StudentApp.tsx'
+              ]
+            }
+          }
+        }
       }
     };
 });

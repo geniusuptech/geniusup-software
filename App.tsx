@@ -1,24 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 
-// Page Imports
-import { DashboardPage } from './pages/DashboardPage';
-import { StudentsPage } from './pages/StudentsPage';
-import { PartnersPage } from './pages/PartnersPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SupportPage } from './pages/SupportPage';
-import { LoginPage } from './pages/LoginPage';
-import { SettingsPage } from './pages/SettingsPage';
+// Lazy load page components for better code splitting
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
+const StudentsPage = lazy(() => import('./pages/StudentsPage').then(module => ({ default: module.StudentsPage })));
+const PartnersPage = lazy(() => import('./pages/PartnersPage').then(module => ({ default: module.PartnersPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then(module => ({ default: module.ReportsPage })));
+const SupportPage = lazy(() => import('./pages/SupportPage').then(module => ({ default: module.SupportPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then(module => ({ default: module.LoginPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
+
+// Lazy load dashboard apps
+const StudentApp = lazy(() => import('./student-dashboard/StudentApp').then(module => ({ default: module.StudentApp })));
+const PartnerApp = lazy(() => import('./partner-dashboard/PartnerApp').then(module => ({ default: module.PartnerApp })));
 
 // Hook and State Imports
 import { useSync } from './useSync'; 
 import { MOCK_LOGS, MOCK_REQUESTS } from './data';
 
-// Student Dashboard Import
-import { StudentApp } from './student-dashboard/StudentApp';
-// Partner Dashboard Import
-import { PartnerApp } from './partner-dashboard/PartnerApp';
+// Loading spinner component
+const LoadingSpinner = () => (
+  <div className="flex items-center justify-center min-h-screen bg-[#F9FAFB]">
+    <div className="flex flex-col items-center space-y-4">
+      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      <p className="text-gray-600 font-medium">Loading...</p>
+    </div>
+  </div>
+);
 
 type PageID = 'login' | 'dashboard' | 'students' | 'tutors' | 'reports' | 'support' | 'settings';
 type DashboardType = 'coordinator' | 'student' | 'partner';
@@ -60,11 +69,19 @@ function App() {
 
   // --- 3. DASHBOARD SWITCHING LOGIC ---
   if (dashboardType === 'student' && !showDashboardSelector) {
-    return <StudentApp />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <StudentApp />
+      </Suspense>
+    );
   }
 
   if (dashboardType === 'partner' && !showDashboardSelector) {
-    return <PartnerApp />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <PartnerApp />
+      </Suspense>
+    );
   }
 
   // --- 4. RENDER ---
@@ -141,7 +158,9 @@ function App() {
         </main>
       ) : (activePage === 'login' && !showDashboardSelector && dashboardType === 'coordinator') ? (
         <main className="flex-1">
-          <LoginPage onLogin={() => setActivePage('dashboard')} />
+          <Suspense fallback={<LoadingSpinner />}>
+            <LoginPage onLogin={() => setActivePage('dashboard')} />
+          </Suspense>
         </main>
       ) : (
         <>
@@ -158,12 +177,14 @@ function App() {
             }} />
             
             <main className="flex-1 overflow-y-auto">
-              {activePage === 'dashboard' && <DashboardPage />}
-              {activePage === 'students' && <StudentsPage />}
-              {activePage === 'tutors' && <PartnersPage />}
-              {activePage === 'reports' && <ReportsPage />}
-              {activePage === 'support' && <SupportPage />}
-              {activePage === 'settings' && <SettingsPage />}
+              <Suspense fallback={<LoadingSpinner />}>
+                {activePage === 'dashboard' && <DashboardPage />}
+                {activePage === 'students' && <StudentsPage />}
+                {activePage === 'tutors' && <PartnersPage />}
+                {activePage === 'reports' && <ReportsPage />}
+                {activePage === 'support' && <SupportPage />}
+                {activePage === 'settings' && <SettingsPage />}
+              </Suspense>
             </main>
           </div>
         </>
