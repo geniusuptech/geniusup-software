@@ -1,20 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Bell, X, Check, Mail, MessageSquare, ClipboardList, AlertCircle } from 'lucide-react';
 import {
     getGlobalNotifications,
     subscribeToNotifications,
     markNotificationRead,
-    markAllNotificationsRead
+    markAllNotificationsRead,
+    clearAllNotifications
 } from '../../utils/globalState';
 import { GeniusNotification } from '../../types';
 
-export const NotificationPanel: React.FC = () => {
+export const NotificationPanel: React.FC<{
+    role?: 'student' | 'partner' | 'coordinator';
+    onNavigate?: (link: string) => void
+}> = ({ role, onNavigate }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const [notifications, setNotifications] = useState<GeniusNotification[]>(getGlobalNotifications());
+    const [allNotifications, setAllNotifications] = useState<GeniusNotification[]>(getGlobalNotifications());
+
+    const notifications = useMemo(() => {
+        if (!role) return allNotifications;
+        return allNotifications.filter(n => n.targetRole === role);
+    }, [allNotifications, role]);
+
     const unreadCount = notifications.filter(n => !n.isRead).length;
 
     useEffect(() => {
-        const unsubscribe = subscribeToNotifications((updated) => setNotifications(updated));
+        const unsubscribe = subscribeToNotifications((updated) => setAllNotifications(updated));
         return () => unsubscribe();
     }, []);
 
@@ -76,8 +86,9 @@ export const NotificationPanel: React.FC = () => {
                                             key={notif.id}
                                             onClick={() => {
                                                 markNotificationRead(notif.id);
-                                                if (notif.link) {
-                                                    // Handle navigation if needed, or just let the link do it
+                                                if (notif.link && onNavigate) {
+                                                    onNavigate(notif.link);
+                                                } else if (notif.link) {
                                                     window.location.hash = notif.link;
                                                 }
                                                 setIsOpen(false);
@@ -117,7 +128,13 @@ export const NotificationPanel: React.FC = () => {
                         </div>
 
                         <div className="p-3 bg-gray-50 border-t border-gray-100 text-center">
-                            <button className="text-xs font-bold text-gray-500 hover:text-gray-700 transition-colors uppercase tracking-widest">
+                            <button
+                                onClick={() => {
+                                    clearAllNotifications();
+                                    setIsOpen(false);
+                                }}
+                                className="text-xs font-bold text-gray-500 hover:text-gray-700 transition-colors uppercase tracking-widest"
+                            >
                                 Clear all history
                             </button>
                         </div>
