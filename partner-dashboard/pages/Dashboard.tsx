@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { Users, Clock, FileText, CheckCircle, MoreHorizontal } from 'lucide-react';
+import { Users, Clock, FileText, CheckCircle, MoreHorizontal, CheckCircle2 } from 'lucide-react';
 import { StatCard } from '../components/StatCard';
 import { ActivityTrendChart, StatusDistributionChart } from '../components/Charts';
 import { Metric, Partner, SupportRequest, SupportLog } from '../../types'; 
+import { getGlobalLogs, subscribeToLogs } from '../../utils/globalState'; // Import getGlobalLogs
 
 interface DashboardProps {
   partner: Partner;
@@ -11,6 +12,22 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ partner, requests, logs = [] }) => {
+  const [supportDeliveredCount, setSupportDeliveredCount] = React.useState(getGlobalLogs().length); // Use getter
+  const [animateSupportCard, setAnimateSupportCard] = React.useState(false);
+
+  React.useEffect(() => {
+    // Set initial count
+    setSupportDeliveredCount(getGlobalLogs().length); // Use getter
+
+    const unsubscribe = subscribeToLogs((updatedLogs) => {
+      setSupportDeliveredCount(updatedLogs.length);
+      setAnimateSupportCard(true);
+      const timer = setTimeout(() => setAnimateSupportCard(false), 500); // Animation duration
+      return () => clearTimeout(timer);
+    });
+
+    return () => unsubscribe();
+  }, []);
   // Calculate stats based on the live PROPS for this partner
   const stats = useMemo(() => {
     // Filter requests by the logged-in partner's name
@@ -21,47 +38,57 @@ export const Dashboard: React.FC<DashboardProps> = ({ partner, requests, logs = 
     const pending = partnerRequests.filter(r => ['Pending', 'Open'].includes(r.status)).length;
     
     // Logic for Logs (Support Delivered)
-    const totalHours = logs.reduce((acc, log) => acc + log.hours, 0);
+    const totalHours = logs.reduce((acc, log) => acc + (log.hours || 0), 0);
     const completedSessions = logs.length;
 
-    return { active, pending, total: partnerRequests.length, totalHours, completedSessions };
+    const rateTypeCounts = logs.reduce((acc, log) => {
+      const rateType = log.category || 'N/A';
+      acc[rateType] = (acc[rateType] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    const mostFrequentRateType = Object.keys(rateTypeCounts).length > 0
+      ? Object.entries(rateTypeCounts).reduce((a, b) => a[1] > b[1] ? a : b)[0]
+      : 'Per Hour';
+
+    return { active, pending, total: partnerRequests.length, totalHours, completedSessions, mostFrequentRateType };
   }, [partner, requests, logs]);
 
-  const metrics: Metric[] = [
-    {
-      label: 'Assigned Students',
-      value: stats.total.toString(),
-      trend: 8,
-      trendLabel: 'from last month',
-      icon: Users,
-      color: 'bg-blue-500',
-    },
-    {
-      label: 'Support Delivered (MTD)',
-      value: `${stats.totalHours}h`, // Use dynamic value
-      trend: 12,
-      trendLabel: 'from last month',
-      icon: Clock,
-      color: 'bg-green-500',
-    },
-    {
-      label: 'Pending Assignments',
-      value: stats.pending.toString(),
-      trend: stats.pending > 0 ? 100 : 0,
-      trendLabel: 'requires action',
-      icon: FileText,
-      color: 'bg-orange-400',
-    },
-    {
-      label: 'Sessions Completed',
-      value: stats.completedSessions.toString(), // Use dynamic value
-      trend: 2,
-      trendLabel: 'from last month',
-      icon: CheckCircle,
-      color: 'bg-purple-500',
-    },
-  ];
-
+      const metrics: Metric[] = [
+        {
+          label: 'Assigned Students',
+          value: stats.total.toString(),
+          trend: 8,
+          trendLabel: 'from last month',
+          icon: Users,
+          color: 'bg-blue-500',
+        },
+        {
+          label: 'Support Delivered (MTD)',
+          value: supportDeliveredCount.toString(),
+          trend: 12, // Placeholder
+          trendLabel: 'from last month', // Placeholder
+          icon: CheckCircle2,
+          color: 'bg-green-500',
+          animate: animateSupportCard, // Pass animate prop
+        },
+        {
+          label: 'Pending Assignments',
+          value: stats.pending.toString(),
+          trend: stats.pending > 0 ? 100 : 0,
+          trendLabel: 'requires action',
+          icon: FileText,
+          color: 'bg-orange-400',
+        },
+        {
+          label: 'Sessions Completed',
+          value: stats.completedSessions.toString(), // Use dynamic value
+          trend: 2,
+          trendLabel: 'from last month',
+          icon: CheckCircle,
+          color: 'bg-purple-500',
+        },
+      ];
   // Derive recent list from props
   const recentList = requests
     .filter(r => r.assignedPartnerName === partner.name)

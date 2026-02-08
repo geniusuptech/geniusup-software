@@ -1,14 +1,14 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Users, MonitorPlay, Heart, Star, Calendar, 
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Users, MonitorPlay, Heart, Star, Calendar,
   MessageSquare, Download, Plus, Search, Building2, X, CheckCircle2,
   Trash2, User, Mail, Phone, MapPin, Award // Added for Profile UI
 } from 'lucide-react';
-import * as XLSX from 'xlsx'; // Requirement: xlsx export
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/exportUtils'; // Import exportToExcel
 import { Partner } from '../types';
-import { MOCK_PARTNERS } from '../data';
+import { getGlobalPartners, subscribeToPartners, updateGlobalPartners } from '../utils/globalState';
 
 /**
  * AMENDED: PARTNER PROFILE MODAL
@@ -31,17 +31,17 @@ const PartnerProfileModal: React.FC<{
             <X size={20} />
           </button>
         </div>
-        
+
         <div className="px-8 pb-8">
           <div className="relative -mt-16 mb-6 flex justify-between items-end">
-            <img 
-              src={partner.image} 
-              alt={partner.name} 
-              className={`w-32 h-32 object-cover border-4 border-white shadow-lg ${partner.type === 'Organization' ? 'rounded-2xl' : 'rounded-full'}`} 
+            <img
+              src={partner.image}
+              alt={partner.name}
+              className={`w-32 h-32 object-cover border-4 border-white shadow-lg ${partner.type === 'Organization' ? 'rounded-2xl' : 'rounded-full'}`}
             />
             <div className="flex gap-2 mb-2">
-               <button 
-                onClick={() => { if(window.confirm('Are you sure you want to remove this partner?')) { onDelete(partner.id); onClose(); } }}
+              <button
+                onClick={() => { if (window.confirm('Are you sure you want to remove this partner?')) { onDelete(partner.id); onClose(); } }}
                 className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-lg text-sm font-bold hover:bg-red-100 transition-colors"
               >
                 <Trash2 size={16} /> Remove Partner
@@ -102,10 +102,10 @@ const PartnerProfileModal: React.FC<{
 /**
  * MODAL: CREATE PARTNER
  */
-const CreatePartnerModal: React.FC<{ 
-  isOpen: boolean; 
-  onClose: () => void; 
-  onCreate: (partner: Partial<Partner>) => void 
+const CreatePartnerModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  onCreate: (partner: Partial<Partner>) => void
 }> = ({ isOpen, onClose, onCreate }) => {
   const [formData, setFormData] = useState({
     name: '',
@@ -136,21 +136,21 @@ const CreatePartnerModal: React.FC<{
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Entity Name</label>
-            <input 
+            <input
               required
-              type="text" 
+              type="text"
               value={formData.name}
-              onChange={e => setFormData({...formData, name: e.target.value})}
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all" 
-              placeholder="e.g. Future Minds Academy" 
+              onChange={e => setFormData({ ...formData, name: e.target.value })}
+              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all"
+              placeholder="e.g. Future Minds Academy"
             />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Partner Type</label>
-              <select 
+              <select
                 value={formData.type}
-                onChange={e => setFormData({...formData, type: e.target.value as any})}
+                onChange={e => setFormData({ ...formData, type: e.target.value as any })}
                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 outline-none cursor-pointer focus:border-blue-500"
               >
                 <option value="Organization">Organization</option>
@@ -159,9 +159,9 @@ const CreatePartnerModal: React.FC<{
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Service Role</label>
-              <select 
+              <select
                 value={formData.role}
-                onChange={e => setFormData({...formData, role: e.target.value as any})}
+                onChange={e => setFormData({ ...formData, role: e.target.value as any })}
                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 outline-none cursor-pointer focus:border-blue-500"
               >
                 <option value="Tutoring Agency">Tutoring Agency</option>
@@ -173,13 +173,13 @@ const CreatePartnerModal: React.FC<{
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Primary Specialization</label>
-            <input 
+            <input
               required
-              type="text" 
+              type="text"
               value={formData.specialization}
-              onChange={e => setFormData({...formData, specialization: e.target.value})}
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all" 
-              placeholder="e.g. Mathematics, Counseling, etc." 
+              onChange={e => setFormData({ ...formData, specialization: e.target.value })}
+              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all"
+              placeholder="e.g. Mathematics, Counseling, etc."
             />
           </div>
           <div className="flex gap-3 pt-4">
@@ -192,8 +192,8 @@ const CreatePartnerModal: React.FC<{
   );
 };
 
-const PartnerCard: React.FC<{ 
-  partner: Partner; 
+const PartnerCard: React.FC<{
+  partner: Partner;
   onViewProfile: (p: Partner) => void;
   onRemove: (id: string) => void;
 }> = ({ partner, onViewProfile, onRemove }) => {
@@ -212,11 +212,11 @@ const PartnerCard: React.FC<{
       <div className="flex justify-between items-start mb-4">
         <div className="flex gap-3 min-w-0">
           <div className="relative shrink-0">
-             <img src={partner.image} alt={partner.name} className={`w-12 h-12 object-cover ${isOrg ? 'rounded-lg' : 'rounded-full'}`} />
+            <img src={partner.image} alt={partner.name} className={`w-12 h-12 object-cover ${isOrg ? 'rounded-lg' : 'rounded-full'}`} />
             {isOrg && (
-               <div className="absolute -bottom-1 -right-1 bg-white p-0.5 rounded-full shadow-sm border border-gray-100">
-                  <div className="bg-gray-100 p-0.5 rounded-full"><Building2 size={12} className="text-gray-600" /></div>
-               </div>
+              <div className="absolute -bottom-1 -right-1 bg-white p-0.5 rounded-full shadow-sm border border-gray-100">
+                <div className="bg-gray-100 p-0.5 rounded-full"><Building2 size={12} className="text-gray-600" /></div>
+              </div>
             )}
           </div>
           <div className="pr-2 min-w-0">
@@ -252,14 +252,14 @@ const PartnerCard: React.FC<{
       </div>
 
       <div className="flex gap-2 mt-auto pt-4 border-t border-gray-50">
-        <button 
+        <button
           onClick={() => onViewProfile(partner)}
           className={`flex-1 ${buttonColorClass} text-white text-sm font-bold py-2.5 rounded-lg transition-colors shadow-sm`}
         >
           View Profile
         </button>
-        <button 
-          onClick={() => { if(window.confirm(`Remove ${partner.name}?`)) onRemove(partner.id); }}
+        <button
+          onClick={() => { if (window.confirm(`Remove ${partner.name}?`)) onRemove(partner.id); }}
           className="p-2.5 border border-red-100 rounded-lg hover:bg-red-50 text-red-500 transition-colors"
         >
           <Trash2 size={18} />
@@ -270,7 +270,7 @@ const PartnerCard: React.FC<{
 };
 
 export const PartnersPage: React.FC = () => {
-  const [partners, setPartners] = useState<Partner[]>(MOCK_PARTNERS);
+  const [partners, setPartners] = useState<Partner[]>(getGlobalPartners());
   const [activeTab, setActiveTab] = useState<'All' | 'Academic' | 'Wellness'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState('All Types');
@@ -278,6 +278,11 @@ export const PartnersPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<{ isOpen: boolean; partner: Partner | null }>({ isOpen: false, partner: null });
   const [alert, setAlert] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPartners((updated) => setPartners(updated));
+    return () => unsubscribe();
+  }, []);
 
   const notify = (msg: string) => {
     setAlert(msg);
@@ -289,7 +294,7 @@ export const PartnersPage: React.FC = () => {
    */
   const handleRemovePartner = (id: string) => {
     const pToRemove = partners.find(p => p.id === id);
-    setPartners(prev => prev.filter(p => p.id !== id));
+    updateGlobalPartners(prev => prev.filter(p => p.id !== id));
     notify(`Partner "${pToRemove?.name}" removed from database.`);
   };
 
@@ -297,22 +302,29 @@ export const PartnersPage: React.FC = () => {
    * AMENDED: XLSX EXPORT LOGIC
    */
   const handleExportExcel = () => {
-    const exportData = filteredPartners.map(p => ({
-      'Partner Name': p.name,
-      'Type': p.type,
-      'Role': p.role,
-      'Status': p.status,
-      'Specialization': p.specialization,
-      'Rating': p.rating,
-      'Active Clients': p.activeClients,
-      'Performance Metrics': p.sessionsOrReturns
-    }));
+    const headers = [
+      'Partner Name', 'Type', 'Role', 'Status', 'Specialization', 'Rating', 'Active Clients', 'Performance Metrics'
+    ];
+    const data = filteredPartners.map(p => [
+      p.name,
+      p.type,
+      p.role,
+      p.status,
+      p.specialization,
+      p.rating,
+      p.activeClients,
+      p.sessionsOrReturns,
+    ]);
 
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    XLSX.utils.book_append_sheet(wb, ws, "Partners List");
-    XLSX.writeFile(wb, `Geniusup_Partners_Database_${new Date().toISOString().split('T')[0]}.xlsx`);
-    notify("Partner database exported to Excel.");
+    const sheets = [
+      {
+        name: "Partners List",
+        data: [headers, ...data],
+      },
+    ];
+
+    exportToExcel(sheets, "Partners_Report");
+    notify("Partner database exported successfully!");
   };
 
   const handleCreatePartner = (data: Partial<Partner>) => {
@@ -327,20 +339,21 @@ export const PartnersPage: React.FC = () => {
       ratingCount: 0,
       activeClients: 0,
       sessionsOrReturns: '100%',
+      defaultRate: 250,
       image: `https://ui-avatars.com/api/?name=${encodeURIComponent(data.name || '')}&background=random&color=fff&size=128&bold=true`
     };
-    setPartners([newPartner, ...partners]);
+    updateGlobalPartners([newPartner, ...partners]);
     notify(`Partner "${newPartner.name}" registered successfully.`);
   };
 
   const filteredPartners = useMemo(() => {
     return partners.filter(partner => {
-      const matchesTab = activeTab === 'All' || 
+      const matchesTab = activeTab === 'All' ||
         (activeTab === 'Academic' && (partner.role.includes('Tutor') || partner.role.includes('Agency'))) ||
         (activeTab === 'Wellness' && (partner.role.includes('Wellness') || partner.role.includes('Health')));
 
-      const matchesSearch = !searchQuery || 
-        partner.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      const matchesSearch = !searchQuery ||
+        partner.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         partner.specialization.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesType = selectedType === 'All Types' || partner.type === selectedType;
@@ -366,13 +379,13 @@ export const PartnersPage: React.FC = () => {
         </div>
       )}
 
-      <CreatePartnerModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-        onCreate={handleCreatePartner} 
+      <CreatePartnerModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onCreate={handleCreatePartner}
       />
 
-      <PartnerProfileModal 
+      <PartnerProfileModal
         isOpen={profileModal.isOpen}
         partner={profileModal.partner}
         onClose={() => setProfileModal({ isOpen: false, partner: null })}
@@ -386,7 +399,7 @@ export const PartnersPage: React.FC = () => {
         </div>
         <div className="flex gap-2">
           {/* AMENDED: CONNECTED EXPORT BUTTON */}
-          <button 
+          <button
             onClick={handleExportExcel}
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
           >
@@ -419,18 +432,18 @@ export const PartnersPage: React.FC = () => {
             <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 px-1">Search Database</label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Name, Agency, or Expertise..." 
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white focus:border-blue-500 text-gray-900 font-bold transition-all" 
+                placeholder="Name, Agency, or Expertise..."
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white focus:border-blue-500 text-gray-900 font-bold transition-all"
               />
             </div>
           </div>
           <div className="md:col-span-2">
             <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 px-1">Type</label>
-            <select 
+            <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 font-bold transition-all"
@@ -442,7 +455,7 @@ export const PartnersPage: React.FC = () => {
           </div>
           <div className="md:col-span-3">
             <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 px-1">Status</label>
-            <select 
+            <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 font-bold transition-all"
@@ -453,7 +466,7 @@ export const PartnersPage: React.FC = () => {
             </select>
           </div>
           <div className="md:col-span-2">
-            <button 
+            <button
               onClick={resetFilters}
               className="w-full py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-all shadow-sm"
             >
@@ -465,9 +478,9 @@ export const PartnersPage: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-12">
         {filteredPartners.map(partner => (
-          <PartnerCard 
-            key={partner.id} 
-            partner={partner} 
+          <PartnerCard
+            key={partner.id}
+            partner={partner}
             onViewProfile={(p) => setProfileModal({ isOpen: true, partner: p })}
             onRemove={handleRemovePartner}
           />

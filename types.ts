@@ -2,36 +2,45 @@ import React from 'react';
 
 // Common Types
 
-export type Status = 'Open' | 'Available' | 'Busy' | 'Offline' | 'Pending' | 'In Progress' | 'Completed' | 'Urgent' | 'Resolved' | 'Closed';
+export type Status = 'Open' | 'Available' | 'Busy' | 'Offline' | 'Pending' | 'In Progress' | 'Completed' | 'Urgent' | 'Resolved' | 'Closed' | 'Cancelled';
 export type RiskLevel = 'Safe' | 'At Risk' | 'Critical';
+
+export interface GeniusNotification {
+  id: string;
+  title: string;
+  message: string;
+  timestamp: string;
+  isRead: boolean;
+  type: 'request' | 'message' | 'system' | 'assignment' | 'status';
+  link?: string;
+  targetRole: 'coordinator' | 'partner' | 'student';
+  userId?: string;
+}
 
 // Domain: Support Logs (For Partner Dashboard reporting)
 // Domain: Support Logs (Consolidated Version)
-export interface SupportLog {
-  id: string;
+// SupportLog definition moved to bottom of file
+
+export interface AggregatedStudentLog {
   studentId: string;
   studentName: string;
-  date: string;
-  status: 'Completed' | 'Pending' | 'Flagged';
-  hours?: number;
-  summary?: string;
-  outcome?: "Improved" | "Same" | "Declined";
-  cost?: number;
-  category?: string; 
-  duration?: string;
-  notes?: string;
+  totalUnits: number; // Changed from totalHours
+  unitType: 'Hours' | 'Sessions' | 'Students' | 'N/A'; // New property
+  totalCost: number;
+  paymentStatus: 'Paid' | 'Payment Pending';
+  logs: SupportLog[]; // Keep individual logs for detailed view/PDF
 }
 
 export interface Metric {
   label: string;
   value: string | number;
   change?: string;
- trend?: string | number;
- trendLabel?: string;
-  icon: any; 
+  trend?: string | number;
+  trendLabel?: string;
+  icon: any;
   color?: string;
+  animate?: boolean; // Added animate property
 }
-
 export interface StatMetric {
   label: string;
   value: string | number;
@@ -55,6 +64,14 @@ export interface Partner {
   sessionsOrReturns: string; // "Sessions Today" or "Returns"
   nextAvailable?: string;
   successRate?: string;
+  defaultRate: number; // New field for the default rate
+}
+
+// New interface for partner's rate settings
+export interface PartnerRateSettings {
+  partnerId: string;
+  rateType: 'Per Hour' | 'Per Session' | 'Per Student';
+  rate: number;
 }
 
 // Domain: Support Requests
@@ -62,9 +79,12 @@ export interface SupportRequest {
   id: string;
   requestId: string;
   user: {
+    id?: string; // Added optional ID for linking to student records
     name: string;
     details: string; // e.g. "LLB, 1st Year • Stellenbosch"
     image: string;
+    email?: string;
+    phone?: string;
   };
   category: 'Academic Support Request' | 'Wellness Support Request' | 'Technical Support Request' | 'Financial Aid Request';
   status: Status;
@@ -78,52 +98,100 @@ export interface SupportRequest {
 }
 
 // Domain: Students
+
 export interface Student {
   id: string;
   name: string;
   email: string;
   avatar: string;
-  university: string; // University ID or name
+  university: string;
   program: string;
-  year: string; // e.g. "2nd Year"
-  gpa: number; // 0-100
+  year: string;
+  gpa: number;
   risk: RiskLevel;
-  lastActivity: string; // e.g. "2 hours ago"
+  lastActivity: string;
+  phone?: string;
+
+  // Optional fields for detailed view
+  firstName?: string;
+  lastName?: string;
+  studentId?: string; // Student Number e.g. ST2026001
+  enrollmentDate?: string;
+  status?: string;
+  totalCredits?: number;
+  major?: string;
+  minor?: string;
+}
+// Domain: Universities
+
+export interface University {
+
+  id: string; // e.g. 'UCT', 'UJ', 'Wits', etc.
+
+  name: string; // Full name, e.g. 'University of Cape Town'
+
+  shortName?: string; // Optional short name/acronym
+
+  logoUrl?: string;
+
+  location?: string;
+
 }
 
-// Domain: Universities
-export interface University {
-  id: string; // e.g. 'UCT', 'UJ', 'Wits', etc.
-  name: string; // Full name, e.g. 'University of Cape Town'
-  shortName?: string; // Optional short name/acronym
-  logoUrl?: string; 
-  location?: string; 
-}
+
 
 // Domain: Programs
+
 export interface Program {
+
   id: string; // e.g. 'BCom', 'BAcc', 'LLB', 'BSc', etc.
+
   name: string; // Full name, e.g. 'Bachelor of Commerce'
-  faculty?: string; 
-  durationYears?: number; 
+
+  faculty?: string;
+
+  durationYears?: number;
+
   description?: string;
+
+}
+
+// Sync Envelope for inter-tab communication
+export interface SyncEnvelope {
+  type: string; // e.g., 'UPDATE_LOGS', 'UPDATE_REQUESTS', 'DIRECT_CHAT'
+  from: string; // Sender ID (e.g., 'coordinator-001', 'student-s1', 'partner-p1')
+  to?: string;   // Recipient ID (optional, for direct messages)
+  data: any;    // The actual data being synced (e.g., SupportLog[], Message, etc.)
+  senderRole?: 'student' | 'partner' | 'coordinator';
+  senderId?: string;
+  targetId?: string;
+  timestamp?: string;
 }
 
 // This defines the possible pages in the Partner Dashboard
+
 export type ViewState = 'dashboard' | 'assignments' | 'log-support' | 'reports' | 'messages' | 'settings';
 
+
+
 // This defines the structure for support logs/sessions
+
 export interface SupportLog {
   id: string;
+  requestId: string;
   studentId: string;
   studentName: string;
   date: string;
-  status: 'Completed' | 'Pending' | 'Flagged';
-  hours?: number;
+  status: 'Pending' | 'Submitted' | 'Paid' | 'Rejected';
   summary?: string;
   outcome?: "Improved" | "Same" | "Declined";
-  cost?: number;
-  category?: string; 
+  cost: number;
+  rateType: 'Per Hour' | 'Per Session' | 'Per Student';
+  category?: string;
   duration?: string;
   notes?: string;
+  invoiceId?: string;
+  paymentDate?: string;
+  partnerId?: string;
+  partnerName?: string;
 }

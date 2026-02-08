@@ -1,23 +1,23 @@
-# GeniusUp Crew Skeleton
+# GeniusUp Ecosystem
 
-This is the project skeleton for the GeniusUp Co-ordinators dashboard. It's built to be the base for our dev crew to work from. Everything here is ready for you to plug in your specific parts add pages and connect to the backend.
+A synchronized, multi-role platform for student wellness and academic support.
 
-## 🛠 For the Crew
-To keep our PRs clean and the code easy to read, please follow these rules:
+## 📡 Real-Time Communication & Sync
+- **Messaging**: Integrated direct chat between Students, Partners, and Coordinators.
+- **Cross-Dashboard Status**: Instant status updates (Available, Busy, Offline) reflected across all dashboards.
+- **Synced Transitions**: Data changes (Logs, Requests, Invoices) synchronize instantly between tabs using a custom persistence layer.
 
-- **Use the Components**: We already have `StatCard`, `StatusBadge`, and layout components. Please use them instead of building new ones from scratch to keep the design consistent.
-- **Your Tasks**: Stick to your delegated responsibilities. If you are handling Financial Aid logic, focus your work in those areas.
-- **Test Your Data**: If you're building a new database feature, test your mock data in `data.ts` locally first to make sure the filters and UI don't break.
-- **Add Your Own Stuff**: This is a skeleton. Feel free to add the specific features or obligations you were assigned.
+## 🔔 Intelligent Notifications
+- **Role-Based Targeting**: Notifications are intelligently routed to specific roles. Partners get billing alerts, Students get request updates, and Coordinators get platform-wide oversights.
+- **Sidebar Indicators**: Visual red dots and badges highlight new activity on messaging and financial tabs.
 
-## ⚡ What’s in the Skeleton?
-- **Support Page**: Functional filters (Status, Priority, Type) and a "Simulate Incoming" alert for testing.
-- **Partners Page**: A grid of our current 6 organizations and a working "New Partner" registration simulation.
-- **Shared Layout**: Navigation sidebar and a header with user profiles.
-- **Data Structures**: Check `types.ts` before you add new data to make sure it matches our format.
+## 🔒 Message Privacy
+- **Filtered Streams**: Privacy rules ensure that sensitive chats (e.g., Coordinator-Partner) are never leaked to the student dashboard.
+- **Notification Isolation**: Role-filtered notification panels ensure users only see content relevant to their permissions.
 
-## 🔌 Ready to Plug In
-The UI is finished and the logic is simulated with local state. When you're ready, just replace the mock data calls in `SupportPage.tsx` and `PartnersPage.tsx` with your actual API hooks.
+## 📝 Support Logging
+- **Manual Logging**: Quick entry for support sessions with customizable amounts and rate types.
+- **Financial Flow**: Streamlined path from session log to invoice submission and coordinator approval.
 
 ---
-*Let's build something great.*
+*Built for speed, privacy, and seamless coordination.*

@@ -1,13 +1,14 @@
-import { 
-  Student, 
-  Course, 
-  Assignment, 
-  Grade, 
-  Notification, 
-  ScheduleEvent, 
+import {
+  Student,
+  Course,
+  Assignment,
+  Grade,
+  Notification,
+  ScheduleEvent,
   StudentDashboardData,
-  StudentPageID 
+  StudentPageID
 } from '../types';
+import { MOCK_STUDENTS } from '../../data';
 
 // Mock API service for student dashboard
 class StudentApiService {
@@ -15,6 +16,7 @@ class StudentApiService {
   private mockStudent: Student = {
     id: '1',
     email: 'john.doe@university.edu',
+    name: 'John Doe', // Added name to match interface
     firstName: 'John',
     lastName: 'Doe',
     studentId: 'ST2026001',
@@ -22,9 +24,14 @@ class StudentApiService {
     status: 'active',
     gpa: 3.8,
     totalCredits: 90,
-    year: 'junior',
+    year: '3rd Year', // Updated to match string type in interface
+    program: 'BSc Computer Science', // Added program
     major: 'Computer Science',
-    minor: 'Mathematics'
+    minor: 'Mathematics',
+    university: 'University of Tech', // Added university
+    avatar: 'https://ui-avatars.com/api/?name=John+Doe', // Added avatar
+    risk: 'Safe', // Added risk
+    lastActivity: 'Just row' // Added lastActivity
   };
 
   private mockCourses: Course[] = [
@@ -142,14 +149,33 @@ class StudentApiService {
   // Authentication
   async login(email: string, password: string): Promise<{ success: boolean; student?: Student; error?: string }> {
     await this.delay(500);
-    
+
+    // Check against MOCK_STUDENTS
+    // In a real app, hash and check password. Here we just check the default password.
     if (password === 'Student-123') {
+      // Find student case-insensitive
+      const foundStudent = MOCK_STUDENTS.find(s => s.email.toLowerCase() === email.toLowerCase());
+
+      if (foundStudent) {
+        return {
+          success: true,
+          student: foundStudent
+        };
+      }
+
+      // Fallback for testing if email doesn't match specific mocks but password is correct
+      // (Optional: retain the old default behavior or remove it. Better to be strict to fix the ID issue.)
+      // Let's return the mockStudent as a fallback but ONLY if we can't find one, 
+      // BUT we must be careful. If I log in as "Lerato", I EXPECT to be Lerato.
+      // So better to fail if not found, or default to Lerato for specific test emails if needed.
+      // Given the user request, let's try to map the specific known emails.
+
       return {
-        success: true,
-        student: { ...this.mockStudent, email }
+        success: false,
+        error: 'Student email not found.'
       };
     }
-    
+
     return {
       success: false,
       error: 'Invalid credentials'
@@ -164,7 +190,7 @@ class StudentApiService {
   // Dashboard data
   async getDashboardData(): Promise<StudentDashboardData> {
     await this.delay(800);
-    
+
     return {
       student: this.mockStudent,
       currentCourses: this.mockCourses,
@@ -205,7 +231,7 @@ class StudentApiService {
 
   async submitAssignment(assignmentId: string, files: File[]): Promise<{ success: boolean; error?: string }> {
     await this.delay(1500);
-    
+
     // Simulate file upload and submission
     const assignment = this.mockAssignments.find(a => a.id === assignmentId);
     if (!assignment) {
@@ -214,7 +240,7 @@ class StudentApiService {
 
     assignment.status = 'submitted';
     assignment.submittedDate = new Date().toISOString();
-    
+
     return { success: true };
   }
 
@@ -257,7 +283,7 @@ class StudentApiService {
     await this.delay(500);
     // Generate schedule from courses
     const scheduleEvents: ScheduleEvent[] = [];
-    
+
     this.mockCourses.forEach(course => {
       course.schedule.forEach(schedule => {
         scheduleEvents.push({
@@ -276,14 +302,14 @@ class StudentApiService {
         });
       });
     });
-    
+
     return scheduleEvents;
   }
 
   // Student profile
   async updateProfile(updates: Partial<Student>): Promise<{ success: boolean; student?: Student; error?: string }> {
     await this.delay(800);
-    
+
     try {
       Object.assign(this.mockStudent, updates);
       return {

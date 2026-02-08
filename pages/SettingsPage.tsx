@@ -18,8 +18,6 @@ export const SettingsPage: React.FC = () => {
 
   const tabs = [
     { id: 'Profile', icon: User },
-    { id: 'Notifications', icon: Bell },
-    { id: 'Security', icon: Shield },
   ];
 
   return (
@@ -114,77 +112,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             )}
 
-            {activeTab === 'Notifications' && (
-              <div className="space-y-6">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
-                  <div className="flex gap-4">
-                    <div className="p-2 bg-blue-100 text-blue-600 rounded-lg h-fit"><Mail size={20} /></div>
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-900">Email Alerts</h4>
-                      <p className="text-xs text-gray-500">Receive summaries of new support requests</p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
 
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
-                  <div className="flex gap-4">
-                    <div className="p-2 bg-purple-100 text-purple-600 rounded-lg h-fit"><Smartphone size={20} /></div>
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-900">Push Notifications</h4>
-                      <p className="text-xs text-gray-500">Real-time alerts for critical risk students</p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'Security' && (
-              <div className="space-y-6">
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest">Update Password</h3>
-                  <div className="space-y-4 max-w-md">
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                      <input 
-                        type={showPassword ? "text" : "password"} 
-                        placeholder="Current Password"
-                        className="w-full pl-10 pr-12 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500/10 outline-none" 
-                      />
-                    </div>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                      <input 
-                        type={showPassword ? "text" : "password"} 
-                        placeholder="New Password"
-                        className="w-full pl-10 pr-12 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500/10 outline-none" 
-                      />
-                      <button 
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      >
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-6 border-t border-gray-100">
-                  <div className="flex items-center gap-3 p-4 bg-amber-50 rounded-xl border border-amber-100">
-                    <AlertCircle className="text-amber-600" size={20} />
-                    <p className="text-xs font-bold text-amber-800">Two-factor authentication is currently disabled for your account.</p>
-                    <button className="ml-auto text-xs font-black text-amber-600 uppercase hover:underline">Enable</button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>
