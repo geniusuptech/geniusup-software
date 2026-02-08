@@ -6,19 +6,24 @@ export type StudentPageID = 'dashboard' | 'courses' | 'assignments' | 'grades' |
 export interface Student {
   id: string;
   email: string;
-  firstName: string;
-  lastName: string;
-  studentId: string;
+  name: string; // Added to match global data
+  firstName?: string; // Made optional
+  lastName?: string; // Made optional
+  studentId?: string; // Made optional
   avatar?: string;
   phone?: string;
   dateOfBirth?: string;
-  enrollmentDate: string;
-  status: 'active' | 'inactive' | 'suspended' | 'graduated';
+  enrollmentDate?: string; // Made optional
+  status?: string; // Changed to string to match global data
   gpa: number;
-  totalCredits: number;
-  year: 'freshman' | 'sophomore' | 'junior' | 'senior';
-  major: string;
+  totalCredits?: number; // Made optional
+  year: string;
+  major?: string; // Made optional
   minor?: string;
+  program?: string; // Added to match global data
+  university?: string; // Added to match global data
+  risk?: string; // Added to match global data
+  lastActivity?: string; // Added to match global data
 }
 
 export interface Course {
