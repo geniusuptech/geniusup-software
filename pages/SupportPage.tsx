@@ -1,17 +1,18 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  ClipboardList, Clock, Loader2, CheckCircle2, AlertTriangle, 
-  Filter, Plus, Search, MoreVertical, Calendar as CalendarIcon, 
+import {
+  ClipboardList, Clock, Loader2, CheckCircle2, AlertTriangle,
+  Filter, Plus, Search, MoreVertical, Calendar as CalendarIcon,
   User, Tag, ChevronRight, X, Zap, CheckCircle, PlayCircle,
-  History, CheckSquare, Square, Trash2, 
-  FileSpreadsheet, Download // Added for Export UI
+  History, CheckSquare, Square, Trash2, Mail, Phone,
+  FileSpreadsheet, Download, UserPlus // Added for Export UI
 } from 'lucide-react';
 // --- NEW IMPORT FOR EXPORT FUNCTIONALITY ---
-import * as XLSX from 'xlsx'; 
+import * as XLSX from 'xlsx';
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { SupportRequest, Partner } from '../types';
 import { MOCK_REQUESTS, MOCK_PARTNERS } from '../data';
+import { getGlobalRequests, updateGlobalRequests, subscribeToRequests } from '../utils/globalState';
 
 // --- UPDATED TYPES FOR HISTORY ---
 interface EnhancedRequest extends SupportRequest {
@@ -29,8 +30,8 @@ const AssignModal: React.FC<{
   if (!isOpen) return null;
 
   const isWellness = category.toLowerCase().includes('wellness');
-  const availablePartners = MOCK_PARTNERS.filter(p => 
-    p.status === 'Available' && 
+  const availablePartners = MOCK_PARTNERS.filter(p =>
+    p.status === 'Available' &&
     (isWellness ? p.role.includes('Wellness') : !p.role.includes('Wellness'))
   );
 
@@ -51,9 +52,9 @@ const AssignModal: React.FC<{
             availablePartners.map(p => {
               const initials = p.name.split(' ').map(n => n[0]).join('').toUpperCase();
               return (
-                <div 
-                  key={p.id} 
-                  onClick={() => onAssign(p)} 
+                <div
+                  key={p.id}
+                  onClick={() => onAssign(p)}
                   className="p-3 border border-gray-100 rounded-lg hover:border-blue-300 hover:bg-blue-50/40 cursor-pointer flex items-center gap-4 group transition-all"
                 >
                   <div className={`w-10 h-10 flex items-center justify-center rounded-lg font-bold text-white shadow-sm shrink-0 ${p.role.includes('Wellness') ? 'bg-purple-600' : 'bg-blue-600'}`}>
@@ -76,10 +77,10 @@ const AssignModal: React.FC<{
   );
 };
 
-const CreateRequestModal: React.FC<{ 
-  isOpen: boolean; 
-  onClose: () => void; 
-  onCreate: (req: { studentName: string; category: SupportRequest['category']; description: string }) => void 
+const CreateRequestModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  onCreate: (req: { studentName: string; category: SupportRequest['category']; description: string }) => void
 }> = ({ isOpen, onClose, onCreate }) => {
   const [formData, setFormData] = useState({
     studentName: '',
@@ -104,20 +105,20 @@ const CreateRequestModal: React.FC<{
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Student Full Name</label>
-            <input 
+            <input
               required
-              type="text" 
+              type="text"
               value={formData.studentName}
-              onChange={e => setFormData({...formData, studentName: e.target.value})}
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all" 
-              placeholder="e.g. Lerato Khumalo" 
+              onChange={e => setFormData({ ...formData, studentName: e.target.value })}
+              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all"
+              placeholder="e.g. Lerato Khumalo"
             />
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Request Category</label>
-            <select 
+            <select
               value={formData.category}
-              onChange={e => setFormData({...formData, category: e.target.value as any})}
+              onChange={e => setFormData({ ...formData, category: e.target.value as any })}
               className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 outline-none cursor-pointer focus:border-blue-500"
             >
               <option value="Academic Support Request">Academic Support</option>
@@ -128,12 +129,12 @@ const CreateRequestModal: React.FC<{
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Details of Request</label>
-            <textarea 
+            <textarea
               required
               value={formData.description}
-              onChange={e => setFormData({...formData, description: e.target.value})}
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 h-28 outline-none focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 transition-all resize-none" 
-              placeholder="Describe the student's needs..." 
+              onChange={e => setFormData({ ...formData, description: e.target.value })}
+              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-gray-900 h-28 outline-none focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 transition-all resize-none"
+              placeholder="Describe the student's needs..."
             />
           </div>
           <div className="flex gap-3 pt-4">
@@ -148,13 +149,15 @@ const CreateRequestModal: React.FC<{
 
 // --- REQUEST ITEM WITH ACTION HANDLERS ---
 
-const RequestItem: React.FC<{ 
-  request: EnhancedRequest; 
+const RequestItem: React.FC<{
+  request: EnhancedRequest;
   isSelected: boolean;
   onSelect: (id: string) => void;
   onAssign: (req: EnhancedRequest) => void;
   onUpdateStatus: (id: string, status: SupportRequest['status']) => void;
-}> = ({ request, isSelected, onSelect, onAssign, onUpdateStatus }) => {
+  onDelete: (id: string) => void;
+  onCancel: (id: string) => void;
+}> = ({ request, isSelected, onSelect, onAssign, onUpdateStatus, onDelete, onCancel }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const isNew = request.status === 'Open';
@@ -178,7 +181,7 @@ const RequestItem: React.FC<{
           <h3 className="text-lg font-bold text-gray-900 leading-none">{request.user.name}</h3>
           <StatusBadge status={request.status} />
           {isNew && <span className="text-[10px] font-bold bg-blue-600 text-white px-2 py-0.5 rounded-full tracking-wider">NEW</span>}
-          <button 
+          <button
             onClick={() => setShowHistory(!showHistory)}
             className="text-[10px] font-bold text-slate-400 hover:text-blue-600 flex items-center gap-1 transition-colors"
           >
@@ -202,24 +205,56 @@ const RequestItem: React.FC<{
         <p className="text-sm font-medium text-gray-500 leading-none">{request.category} • {request.user.details}</p>
         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Request ID: #{request.requestId}</p>
         <p className="text-sm text-gray-600 leading-relaxed max-w-4xl">{request.description}</p>
-        
+
         <div className="flex flex-wrap items-center gap-6 pt-1 text-[10px] font-bold text-gray-400 uppercase tracking-wide">
           <div className="flex items-center gap-1.5 shrink-0"><CalendarIcon size={14} /> Submitted: {request.submittedDate}</div>
           {(request.assignedPartnerName || request.secondaryLabel) && (
             <div className="flex items-center gap-1.5 text-gray-700 shrink-0">
-              <User size={14} className="text-gray-400" /> 
+              <User size={14} className="text-gray-400" />
               {request.secondaryLabel || 'Assigned'}: <span className="text-blue-600 font-bold">{request.secondaryDate || request.assignedPartnerName}</span>
             </div>
           )}
           <div className="flex items-center gap-1.5 shrink-0"><Tag size={14} /> {request.tag}</div>
+          {request.user.email && (
+            <a href={`mailto:${request.user.email}`} className="flex items-center gap-1.5 text-blue-600 hover:underline shrink-0 capitalize">
+              <Mail size={14} /> {request.user.email}
+            </a>
+          )}
+          {request.user.phone && (
+            <a href={`tel:${request.user.phone}`} className="flex items-center gap-1.5 text-blue-600 hover:underline shrink-0 capitalize">
+              <Phone size={14} /> Phone: {request.user.phone}
+            </a>
+          )}
         </div>
       </div>
 
       <div className="flex flex-col justify-between items-end min-w-[160px] shrink-0 relative">
-        <button onClick={() => setShowMenu(!showMenu)} className="text-gray-300 hover:text-gray-500 transition-colors p-1">
-          <MoreVertical size={20} />
-        </button>
-        
+        <div className="flex flex-col items-end gap-2">
+          <button onClick={() => setShowMenu(!showMenu)} className="text-gray-300 hover:text-gray-500 transition-colors p-1">
+            <MoreVertical size={20} />
+          </button>
+        </div>
+
+        <div className="flex flex-col items-end gap-2 w-full">
+          {['Open', 'Cancelled'].includes(request.status) && (
+            <button
+              onClick={() => onAssign(request)}
+              className="w-full px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 shadow-lg shadow-blue-100 transition-all active:scale-95 flex items-center justify-center gap-2"
+            >
+              <UserPlus size={14} /> Assign Partner
+            </button>
+          )}
+
+          {!['Completed', 'Resolved'].includes(request.status) && (
+            <button
+              onClick={() => onCancel(request.id)}
+              className="w-full px-4 py-2 bg-amber-50 text-amber-600 border border-amber-100 rounded-xl text-[10px] font-bold uppercase tracking-wider hover:bg-amber-100 transition-colors flex items-center justify-center gap-2"
+            >
+              <X size={12} /> Cancel Request
+            </button>
+          )}
+        </div>
+
         {showMenu && (
           <div className="absolute right-0 mt-8 w-48 bg-white border border-gray-100 rounded-xl shadow-xl z-10 py-2 animate-in zoom-in-95 duration-100">
             <p className="px-4 py-1 text-[10px] font-black text-gray-400 uppercase">Update Status</p>
@@ -229,17 +264,21 @@ const RequestItem: React.FC<{
             <button onClick={() => { onUpdateStatus(request.id, 'Completed'); setShowMenu(false); }} className="w-full px-4 py-2 text-left text-sm font-bold text-gray-700 hover:bg-green-50 hover:text-green-600 flex items-center gap-2">
               <CheckCircle size={16} /> Mark Completed
             </button>
+            <button onClick={() => { onCancel(request.id); setShowMenu(false); }} className="w-full px-4 py-2 text-left text-sm font-bold text-amber-600 hover:bg-amber-50 flex items-center gap-2">
+              <X size={16} /> Cancel Request
+            </button>
             <div className="my-1 border-t border-gray-50"></div>
-            <button onClick={() => setShowMenu(false)} className="w-full px-4 py-2 text-left text-sm font-bold text-red-500 hover:bg-red-50 flex items-center gap-2">
+            <button onClick={() => { onDelete(request.id); setShowMenu(false); }} className="w-full px-4 py-2 text-left text-sm font-bold text-red-500 hover:bg-red-50 flex items-center gap-2">
+              <Trash2 size={16} /> Delete Request
+            </button>
+            <button onClick={() => setShowMenu(false)} className="w-full px-4 py-2 text-left text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-2">
               <X size={16} /> Close Menu
             </button>
           </div>
         )}
 
         <div className="mt-4 md:mt-0 w-full text-right">
-          {isNew ? (
-            <button onClick={() => onAssign(request)} className="w-full px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 shadow-sm transition-all active:scale-95">Assign Partner</button>
-          ) : (
+          {!isNew && (
             <div className="inline-block py-2"><StatusBadge status={request.status} /></div>
           )}
         </div>
@@ -250,10 +289,31 @@ const RequestItem: React.FC<{
 
 // --- MAIN PAGE COMPONENT ---
 
-export const SupportPage: React.FC = () => {
-  const [tickets, setTickets] = useState<EnhancedRequest[]>(
-    MOCK_REQUESTS.map(t => ({ ...t, history: [{ status: t.status, timestamp: 'Entry Created' }] }))
-  );
+interface SupportPageProps {
+  broadcast: (type: string, data: any) => void;
+}
+
+export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
+  const [tickets, setTickets] = useState<EnhancedRequest[]>([]);
+
+  // Use effect to sync with global requests
+  React.useEffect(() => {
+    // Initial load
+    const initial = getGlobalRequests().map(t => ({
+      ...t,
+      history: (t as any).history || [{ status: t.status, timestamp: 'Entry Created' }]
+    }));
+    setTickets(initial);
+
+    // Subscribe to changes
+    const unsubscribe = subscribeToRequests((updated) => {
+      setTickets(updated.map(t => ({
+        ...t,
+        history: (t as any).history || [{ status: t.status, timestamp: 'Entry Created' }]
+      })));
+    });
+    return () => unsubscribe();
+  }, []);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('All Status');
@@ -280,7 +340,7 @@ export const SupportPage: React.FC = () => {
     }));
 
     // 2. Prepare Audit Sheet (Full History)
-    const auditData = targetTickets.flatMap(t => 
+    const auditData = targetTickets.flatMap(t =>
       (t.history || []).map(h => ({
         'Ticket ID': t.requestId,
         'Student': t.user.name,
@@ -311,41 +371,56 @@ export const SupportPage: React.FC = () => {
   };
 
   const handleBulkUpdate = (status: SupportRequest['status']) => {
-    setTickets(prev => prev.map(t => 
-      selectedIds.has(t.id) 
-        ? { ...t, status, history: [...(t.history || []), { status, timestamp: new Date().toLocaleTimeString() }] } 
+    const updatedRequests = getGlobalRequests().map(t =>
+      selectedIds.has(t.id)
+        ? { ...t, status, history: [...((t as any).history || []), { status, timestamp: new Date().toLocaleTimeString() }] }
         : t
-    ));
+    );
+    updateGlobalRequests(updatedRequests);
+    broadcast('UPDATE_REQUESTS', updatedRequests);
     notify(`Bulk updated ${selectedIds.size} items to ${status}`);
     setSelectedIds(new Set());
   };
 
   const handleUpdateStatus = (id: string, status: SupportRequest['status']) => {
-    setTickets(prev => prev.map(t => 
-      t.id === id 
-        ? { ...t, status, history: [...(t.history || []), { status, timestamp: new Date().toLocaleTimeString() }] } 
+    const updatedRequests = getGlobalRequests().map(t =>
+      t.id === id
+        ? { ...t, status, history: [...((t as any).history || []), { status, timestamp: new Date().toLocaleTimeString() }] }
         : t
-    ));
+    );
+    updateGlobalRequests(updatedRequests);
+    broadcast('UPDATE_REQUESTS', updatedRequests);
     notify(`Status updated to ${status}`);
   };
 
-  const simulateIncoming = () => {
-    const names = ['Bontle Modise', 'Jason Smith', 'Lerato Khumalo', 'Thabo Mokoena'];
-    const name = names[Math.floor(Math.random() * names.length)];
-    const newReq: EnhancedRequest = {
-      id: Date.now().toString(),
-      requestId: `REQ-24-${Math.floor(Math.random() * 900) + 100}`,
-      user: { name, details: 'Undergraduate Student', image: '' },
-      category: 'Academic Support Request',
-      status: 'Open',
-      description: 'Incoming urgent request from simulation. Student requires assistance with current coursework.',
-      submittedDate: 'Just Now',
-      tag: 'Urgent',
-      history: [{ status: 'Open', timestamp: new Date().toLocaleTimeString() }]
-    };
-    setTickets([newReq, ...tickets]);
-    notify(`New incoming request from ${name}`);
+  const handleCancelRequest = (id: string) => {
+    if (window.confirm('Are you sure you want to cancel this request?')) {
+      const updatedRequests = getGlobalRequests().map(t =>
+        t.id === id
+          ? { ...t, status: 'Cancelled', assignedPartnerName: undefined, history: [...((t as any).history || []), { status: 'Cancelled', timestamp: new Date().toLocaleTimeString() }] }
+          : t
+      );
+      updateGlobalRequests(updatedRequests as SupportRequest[]);
+      broadcast('UPDATE_REQUESTS', updatedRequests);
+      notify(`Request cancelled.`);
+    }
   };
+
+  const performDelete = (ids: string[]) => {
+    if (window.confirm('Are you sure you want to delete the selected request(s)? This action cannot be undone.')) {
+      const updatedRequests = getGlobalRequests().filter(t => !ids.includes(t.id));
+      updateGlobalRequests(updatedRequests);
+      broadcast('UPDATE_REQUESTS', updatedRequests);
+      setSelectedIds(prev => {
+        const newSet = new Set(prev);
+        ids.forEach(id => newSet.delete(id));
+        return newSet;
+      });
+      notify('Request(s) deleted successfully.');
+    }
+  };
+
+
 
   const filteredTickets = useMemo(() => {
     return tickets.filter(t => {
@@ -373,41 +448,45 @@ export const SupportPage: React.FC = () => {
         </div>
       )}
 
-      <AssignModal 
-        isOpen={modalState.isOpen && modalState.type === 'assign'} 
-        category={modalState.req?.category || ''} 
-        onClose={() => setModalState({ ...modalState, isOpen: false })} 
+      <AssignModal
+        isOpen={modalState.isOpen && modalState.type === 'assign'}
+        category={modalState.req?.category || ''}
+        onClose={() => setModalState({ ...modalState, isOpen: false })}
         onAssign={(p) => {
-          const status = 'Pending';
-          setTickets(prev => prev.map(t => t.id === modalState.req?.id ? { 
-            ...t, 
-            status, 
+          const status: any = 'Pending';
+          const updatedRequests = getGlobalRequests().map(t => t.id === modalState.req?.id ? {
+            ...t,
+            status,
             assignedPartnerName: p.name,
-            history: [...(t.history || []), { status, timestamp: new Date().toLocaleTimeString() }]
-          } : t));
+            history: [...((t as any).history || []), { status: status as string, timestamp: new Date().toLocaleTimeString() }]
+          } : t);
+          updateGlobalRequests(updatedRequests as SupportRequest[]);
+          broadcast('UPDATE_REQUESTS', updatedRequests);
           setModalState({ ...modalState, isOpen: false });
           notify(`Assigned to ${p.name}`);
-        }} 
+        }}
       />
 
-      <CreateRequestModal 
-        isOpen={modalState.isOpen && modalState.type === 'create'} 
-        onClose={() => setModalState({ ...modalState, isOpen: false })} 
+      <CreateRequestModal
+        isOpen={modalState.isOpen && modalState.type === 'create'}
+        onClose={() => setModalState({ ...modalState, isOpen: false })}
         onCreate={(data) => {
-          const newReq: EnhancedRequest = { 
-            id: Date.now().toString(), 
-            requestId: `REQ-24-${Math.floor(Math.random() * 900) + 100}`, 
-            user: { name: data.studentName, details: 'Manual Entry', image: '' }, 
-            category: data.category, 
-            status: 'Open', 
-            description: data.description, 
-            submittedDate: 'Just Now', 
+          const newReq: SupportRequest = {
+            id: `req-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            requestId: `REQ-24-${Math.floor(Math.random() * 900) + 100}`,
+            user: { name: data.studentName, details: 'Manual Entry', image: '' },
+            category: data.category,
+            status: 'Open',
+            description: data.description,
+            submittedDate: 'Just Now',
             tag: 'Normal',
-            history: [{ status: 'Open', timestamp: new Date().toLocaleTimeString() }]
           };
-          setTickets([newReq, ...tickets]);
+          (newReq as any).history = [{ status: 'Open', timestamp: new Date().toLocaleTimeString() }];
+          const updatedRequests = [newReq, ...getGlobalRequests()];
+          updateGlobalRequests(updatedRequests);
+          broadcast('UPDATE_REQUESTS', updatedRequests);
           notify("Request created.");
-        }} 
+        }}
       />
 
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
@@ -417,15 +496,13 @@ export const SupportPage: React.FC = () => {
         </div>
         <div className="flex flex-wrap gap-2.5">
           {/* AMENDED: ADDED EXCEL EXPORT BUTTON */}
-          <button 
+          <button
             onClick={() => handleExportExcel(filteredTickets)}
             className="flex items-center gap-2 px-4 py-2 border border-green-200 text-green-700 bg-green-50 rounded-lg text-sm font-bold hover:bg-green-100 transition-all active:scale-95"
           >
             <FileSpreadsheet size={16} /> Export Report
           </button>
-          <button onClick={simulateIncoming} className="flex items-center gap-2 px-4 py-2 border border-purple-200 text-purple-600 bg-purple-50 rounded-lg text-sm font-bold hover:bg-purple-100 transition-all">
-            <Zap size={16} /> Simulate Incoming
-          </button>
+
           <button onClick={() => setModalState({ type: 'create', isOpen: true })} className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 shadow-sm">
             <Plus size={16} /> Create Request
           </button>
@@ -474,22 +551,35 @@ export const SupportPage: React.FC = () => {
       </div>
 
       {/* REQUEST LIST */}
-      <div className="space-y-4 pb-12">
-        {filteredTickets.map(t => (
-          <RequestItem 
-            key={t.id} 
-            request={t} 
+      <div key={tickets.length} className="space-y-4 pb-12">
+        {tickets.filter(t => { // Directly filter on tickets
+          const matchesSearch = !searchQuery || t.user.name.toLowerCase().includes(searchQuery.toLowerCase()) || t.requestId.toLowerCase().includes(searchQuery.toLowerCase());
+          const matchesStatus = filterStatus === 'All Status' || t.status === filterStatus;
+          const matchesPriority = filterPriority === 'All Priorities' || t.tag === filterPriority;
+          const matchesType = filterType === 'All Types' || t.category.toLowerCase().includes(filterType.toLowerCase());
+          return matchesSearch && matchesStatus && matchesPriority && matchesType;
+        }).map(t => (
+          <RequestItem
+            key={t.id}
+            request={t}
             isSelected={selectedIds.has(t.id)}
             onSelect={toggleSelect}
             onUpdateStatus={handleUpdateStatus}
             onAssign={(req) => setModalState({ type: 'assign', req, isOpen: true })}
+            onDelete={(id) => performDelete([id])}
+            onCancel={handleCancelRequest}
           />
         ))}
-        {filteredTickets.length === 0 && (
-          <div className="py-20 text-center bg-white rounded-xl border border-dashed border-gray-200 italic text-gray-400">No matching requests found.</div>
-        )}
+        {tickets.filter(t => {
+          const matchesSearch = !searchQuery || t.user.name.toLowerCase().includes(searchQuery.toLowerCase()) || t.requestId.toLowerCase().includes(searchQuery.toLowerCase());
+          const matchesStatus = filterStatus === 'All Status' || t.status === filterStatus;
+          const matchesPriority = filterPriority === 'All Priorities' || t.tag === filterPriority;
+          const matchesType = filterType === 'All Types' || t.category.toLowerCase().includes(filterType.toLowerCase());
+          return matchesSearch && matchesStatus && matchesPriority && matchesType;
+        }).length === 0 && (
+            <div className="py-20 text-center bg-white rounded-xl border border-dashed border-gray-200 italic text-gray-400">No matching requests found.</div>
+          )}
       </div>
-
       {/* BULK ACTION BAR */}
       {selectedIds.size > 0 && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-8 animate-in slide-in-from-bottom-10 z-[200] border border-white/10">
@@ -500,7 +590,7 @@ export const SupportPage: React.FC = () => {
           <div className="h-6 w-[1px] bg-slate-700"></div>
           <div className="flex gap-2">
             {/* AMENDED: ADDED EXPORT SELECTED TO BULK ACTIONS */}
-            <button 
+            <button
               onClick={() => handleExportExcel(tickets.filter(t => selectedIds.has(t.id)))}
               className="px-4 py-2 bg-green-600/20 text-green-400 hover:bg-green-600/30 rounded-lg text-xs font-black transition-all flex items-center gap-2"
             >
@@ -508,7 +598,7 @@ export const SupportPage: React.FC = () => {
             </button>
             <button onClick={() => handleBulkUpdate('In Progress')} className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-black transition-all">IN PROGRESS</button>
             <button onClick={() => handleBulkUpdate('Completed')} className="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg text-xs font-black transition-all">MARK RESOLVED</button>
-            <button onClick={() => setSelectedIds(new Set())} className="p-2 hover:text-red-400 transition-colors"><Trash2 size={20} /></button>
+            <button onClick={() => performDelete(Array.from(selectedIds))} className="p-2 hover:text-red-400 transition-colors"><Trash2 size={20} /></button>
           </div>
         </div>
       )}
