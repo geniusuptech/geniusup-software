@@ -6,9 +6,10 @@ interface StatCardProps {
   value: string | number;
   icon: LucideIcon;
   color: 'blue' | 'green' | 'purple' | 'orange' | 'red';
+  animate?: boolean; // Re-add animate prop
 }
 
-export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, color }) => {
+export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, color, animate }) => {
   const colorStyles = {
     blue: 'text-blue-600 bg-blue-50',
     green: 'text-green-600 bg-green-50',
@@ -18,7 +19,7 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, co
   };
 
   return (
-    <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
+    <div className={`bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between ${animate ? 'animate-pulse' : ''}`}>
       <div>
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{label}</p>
         <h3 className="text-2xl font-bold text-gray-900">{value}</h3>

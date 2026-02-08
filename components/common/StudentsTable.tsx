@@ -1,5 +1,5 @@
 import React from "react";
-import { Eye, Mail, UserPlus } from "lucide-react";
+import { Eye, Mail, UserPlus, Trash2 } from "lucide-react"; // Re-added Trash2
 
 type Student = {
   id: string;
@@ -21,10 +21,10 @@ type StudentsTableProps = {
   pageSize: number;
   total: number;
   onPageChange: (page: number) => void;
-  onSelect?: (student: Student) => void;
   onView?: (student: Student) => void;
   onMessage?: (student: Student) => void;
   onAssign?: (student: Student) => void;
+  onDelete?: (studentId: string) => void; // Re-added onDelete
 };
 
 const riskStyles = {
@@ -44,10 +44,10 @@ export const StudentsTable: React.FC<StudentsTableProps> = ({
   pageSize,
   total,
   onPageChange,
-  onSelect,
   onView,
   onMessage,
   onAssign,
+  onDelete, // Re-add onDelete
 }) => {
   const totalPages = Math.ceil(total / pageSize);
 
@@ -57,7 +57,6 @@ export const StudentsTable: React.FC<StudentsTableProps> = ({
       <table className="min-w-full text-sm">
         <thead>
           <tr className="text-gray-500 font-semibold border-b">
-            <th className="px-2 py-2"><input type="checkbox" /></th>
             <th className="px-2 py-2 text-left">STUDENT</th>
             <th className="px-2 py-2 text-left">UNIVERSITY</th>
             <th className="px-2 py-2 text-left">PROGRAM</th>
@@ -71,9 +70,6 @@ export const StudentsTable: React.FC<StudentsTableProps> = ({
         <tbody>
           {students.map((s) => (
             <tr key={s.id} className="border-b hover:bg-gray-50">
-              <td className="px-2 py-2">
-                <input type="checkbox" onChange={() => onSelect?.(s)} />
-              </td>
               <td className="px-2 py-2 flex items-center gap-3">
                 <img
                   src={s.avatarUrl || "/default-avatar.png"}
@@ -111,6 +107,9 @@ export const StudentsTable: React.FC<StudentsTableProps> = ({
                   </button>
                   <button onClick={() => onAssign?.(s)} className="text-orange-600 hover:text-orange-800" title="Assign">
                     <UserPlus size={18} />
+                  </button>
+                  <button onClick={() => onDelete?.(s.id)} className="text-red-600 hover:text-red-800" title="Delete">
+                    <Trash2 size={18} />
                   </button>
                 </div>
               </td>

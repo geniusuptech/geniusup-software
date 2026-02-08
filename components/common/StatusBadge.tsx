@@ -22,6 +22,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
       dotColor = 'bg-amber-500';
       break;
     case 'Offline':
+    case 'Cancelled':
       styles = 'bg-gray-100 text-gray-600';
       dotColor = 'bg-gray-400';
       break;
