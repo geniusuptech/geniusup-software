@@ -5,18 +5,20 @@ import {
   Headphones, 
   GraduationCap, 
   FileBarChart, 
-  Settings 
+  Settings,
+  MessageSquare // Added MessageSquare
 } from 'lucide-react';
 
 // 1. Unified Page Type to match App.tsx
-type PageID = 'dashboard' | 'students' | 'tutors' | 'support' | 'reports' | 'settings' | 'login';
+type PageID = 'dashboard' | 'students' | 'tutors' | 'support' | 'reports' | 'settings' | 'login' | 'messages'; // Added 'messages'
 
 interface SidebarProps {
-  activePage: any; 
-  onNavigate: (page: any) => void;
+  activePage: PageID; 
+  onNavigate: (page: PageID) => void;
+  navigateToMessages: (recipientId: string, recipientType: 'student' | 'partner') => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, navigateToMessages }) => {
   // 2. Define all navigation items
   const navItems = [
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
@@ -24,6 +26,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate }) => {
     { label: 'Support Requests', icon: Headphones, id: 'support' },
     { label: 'Tutors & Wellness', icon: GraduationCap, id: 'tutors' },
     { label: 'Reports', icon: FileBarChart, id: 'reports' }, 
+    { label: 'Messages', icon: MessageSquare, id: 'messages' }, // New navigation item
     { label: 'Settings', icon: Settings, id: 'settings' }, // Now enabled!
   ];
 
@@ -84,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate }) => {
           }}
           className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white font-bold text-sm rounded-lg hover:bg-blue-700 transition-colors shadow-sm active:scale-95"
         >
-          <graduationcap size={18} />
+          <GraduationCap size={18} />
           Student Dashboard
         </button>
       </div>
