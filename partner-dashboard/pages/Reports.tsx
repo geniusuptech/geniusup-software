@@ -9,7 +9,9 @@ import {
   ArrowUpRight,
   Search,
   Download,
-  CreditCard
+  CreditCard,
+  Pencil,
+  X as CloseIcon
 } from 'lucide-react';
 import { Partner, SupportLog } from '../../types';
 import { getGlobalLogs, subscribeToLogs, updateGlobalLogs, addNotification } from '../../utils/globalState';
@@ -22,6 +24,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
   const [localLogs, setLocalLogs] = React.useState<SupportLog[]>(getGlobalLogs());
   const [activeTab, setActiveTab] = React.useState<'active' | 'ready' | 'history'>('active');
   const [showSuccess, setShowSuccess] = React.useState(false);
+  const [editingLog, setEditingLog] = React.useState<SupportLog | null>(null);
 
   React.useEffect(() => {
     const unsubscribe = subscribeToLogs((updatedLogs) => setLocalLogs(updatedLogs));
@@ -84,6 +87,12 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
     }, 2000);
   };
 
+  const handleUpdateLog = (updated: SupportLog) => {
+    const updatedGlobal = localLogs.map(l => l.id === updated.id ? updated : l);
+    updateGlobalLogs(updatedGlobal);
+    setEditingLog(null);
+  };
+
   return (
     <div className="space-y-8 animate-fade-in max-w-5xl mx-auto pb-20">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -114,7 +123,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
       </div>
 
       <div className="bg-white rounded-3xl border border-gray-50 shadow-sm overflow-hidden">
-        {activeTab === 'active' && <SimpleTable logs={activeSessions} hideCost={false} />}
+        {activeTab === 'active' && <SimpleTable logs={activeSessions} hideCost={false} onEdit={setEditingLog} />}
 
         {activeTab === 'ready' && (
           <div className="p-8 space-y-8">
@@ -132,7 +141,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
                     Generate Invoice
                   </button>
                 </div>
-                <SimpleTable logs={readyToSubmit} hideCost={false} />
+                <SimpleTable logs={readyToSubmit} hideCost={false} onEdit={setEditingLog} />
               </>
             ) : (
               <EmptyState label="Everything is submitted" />
@@ -159,7 +168,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
                       <td className="px-8 py-6 text-gray-500 font-bold">{inv.date}</td>
                       <td className="px-8 py-6">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border
-                                                    ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
+                                                     ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
                             inv.status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-100' :
                               'bg-orange-50 text-orange-700 border-orange-100'}`}>
                           {inv.status}
@@ -175,6 +184,101 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
             )}
           </div>
         )}
+      </div>
+
+      <EditLogModal
+        log={editingLog}
+        isOpen={!!editingLog}
+        onClose={() => setEditingLog(null)}
+        onSave={handleUpdateLog}
+      />
+    </div>
+  );
+};
+
+const EditLogModal: React.FC<{
+  log: SupportLog | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSave: (updated: SupportLog) => void;
+}> = ({ log, isOpen, onClose, onSave }) => {
+  const [formData, setFormData] = React.useState<Partial<SupportLog>>({});
+
+  React.useEffect(() => {
+    if (log) setFormData({ ...log });
+  }, [log]);
+
+  if (!isOpen || !log) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-300">
+      <div className="bg-white rounded-[40px] w-full max-w-lg shadow-2xl p-10 animate-in zoom-in-95 duration-300 border-8 border-gray-50 relative">
+        <button onClick={onClose} className="absolute top-8 right-8 text-gray-300 hover:text-gray-900 transition-colors">
+          <CloseIcon size={24} />
+        </button>
+
+        <h3 className="text-3xl font-black text-gray-900 mb-8 tracking-tight">Edit Session Log</h3>
+
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Student Name</label>
+              <input
+                type="text"
+                value={formData.studentName || ''}
+                onChange={e => setFormData({ ...formData, studentName: e.target.value })}
+                className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl text-sm font-bold text-gray-900 focus:border-blue-500 focus:bg-white outline-none transition-all"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Amount (R)</label>
+              <input
+                type="number"
+                value={formData.cost || 0}
+                onChange={e => setFormData({ ...formData, cost: Number(e.target.value) })}
+                className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl text-sm font-bold text-gray-900 focus:border-blue-500 focus:bg-white outline-none transition-all"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Rate Type</label>
+            <select
+              value={formData.rateType || ''}
+              onChange={e => setFormData({ ...formData, rateType: e.target.value as any })}
+              className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl text-sm font-bold text-gray-900 focus:border-blue-500 focus:bg-white outline-none transition-all cursor-pointer"
+            >
+              <option value="Per Hour">Per Hour</option>
+              <option value="Per Session">Per Session</option>
+              <option value="Per Student">Per Student</option>
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Notes / Summary</label>
+            <textarea
+              value={formData.summary || ''}
+              onChange={e => setFormData({ ...formData, summary: e.target.value })}
+              className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl text-sm font-bold text-gray-900 h-32 focus:border-blue-500 focus:bg-white outline-none transition-all resize-none"
+              placeholder="What did you cover?"
+            />
+          </div>
+
+          <div className="flex gap-4 pt-6">
+            <button
+              onClick={onClose}
+              className="flex-1 py-4 bg-gray-50 rounded-2xl font-black text-xs text-gray-400 uppercase tracking-widest hover:bg-gray-100 transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => onSave({ ...log, ...formData } as SupportLog)}
+              className="flex-1 py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-blue-700 shadow-xl shadow-blue-100 transition-all active:scale-95"
+            >
+              Save Updates
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -198,7 +302,7 @@ const TabButton = ({ active, onClick, label, count }: any) => (
   </button>
 );
 
-const SimpleTable = ({ logs, hideCost }: { logs: SupportLog[], hideCost: boolean }) => (
+const SimpleTable = ({ logs, hideCost, onEdit }: { logs: SupportLog[], hideCost: boolean, onEdit?: (log: SupportLog) => void }) => (
   <table className="w-full text-left text-sm">
     <thead className="bg-gray-50/50 text-[10px] font-black uppercase text-gray-400 tracking-widest border-b border-gray-100">
       <tr>
@@ -206,19 +310,31 @@ const SimpleTable = ({ logs, hideCost }: { logs: SupportLog[], hideCost: boolean
         <th className="px-8 py-4">Student</th>
         <th className="px-8 py-4">Type</th>
         {!hideCost && <th className="px-8 py-4 text-right">Cost</th>}
+        {onEdit && <th className="px-8 py-4 w-10"></th>}
       </tr>
     </thead>
     <tbody className="divide-y divide-gray-50">
       {logs.map((log, idx) => (
-        <tr key={idx} className="hover:bg-gray-50 transition-colors">
+        <tr key={idx} className="group hover:bg-gray-50 transition-colors">
           <td className="px-8 py-5 text-gray-500 font-bold">{log.date}</td>
           <td className="px-8 py-5 font-black text-gray-900">{log.studentName}</td>
           <td className="px-8 py-5 text-gray-400 font-bold">{log.rateType}</td>
           {!hideCost && <td className="px-8 py-5 text-right font-black text-gray-900">R{(log.cost || 0).toLocaleString()}</td>}
+          {onEdit && (
+            <td className="px-4 py-5">
+              <button
+                onClick={() => onEdit(log)}
+                className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"
+                title="Edit Log"
+              >
+                <Pencil size={18} />
+              </button>
+            </td>
+          )}
         </tr>
       ))}
       {logs.length === 0 && (
-        <tr><td colSpan={4} className="px-8 py-20 text-center"><EmptyState label="No sessions found" /></td></tr>
+        <tr><td colSpan={onEdit ? 5 : 4} className="px-8 py-20 text-center"><EmptyState label="No sessions found" /></td></tr>
       )}
     </tbody>
   </table>
