@@ -370,6 +370,8 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
     setSelectedIds(next);
   };
 
+
+
   const handleBulkUpdate = (status: SupportRequest['status']) => {
     const updatedRequests = getGlobalRequests().map(t =>
       selectedIds.has(t.id)
@@ -431,6 +433,20 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
       return matchesSearch && matchesStatus && matchesPriority && matchesType;
     });
   }, [tickets, searchQuery, filterStatus, filterPriority, filterType]);
+
+  const allFilteredSelected = filteredTickets.length > 0 && filteredTickets.every(t => selectedIds.has(t.id));
+
+  const handleToggleSelectAll = () => {
+    if (allFilteredSelected) {
+      const next = new Set(selectedIds);
+      filteredTickets.forEach(t => next.delete(t.id));
+      setSelectedIds(next);
+    } else {
+      const next = new Set(selectedIds);
+      filteredTickets.forEach(t => next.add(t.id));
+      setSelectedIds(next);
+    }
+  };
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -548,6 +564,24 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
           </div>
         </div>
         <div className="flex items-end"><button onClick={resetFilters} className="px-8 py-2 bg-blue-600 text-white text-sm font-bold rounded-lg hover:bg-blue-700 transition-all shadow-sm">Reset</button></div>
+      </div>
+
+      {/* SELECT ALL TOOLBAR */}
+      <div className="flex items-center gap-3 px-2 py-1">
+        <button
+          onClick={handleToggleSelectAll}
+          className="flex items-center gap-2 group cursor-pointer"
+        >
+          <div className="text-gray-400 group-hover:text-blue-600 transition-colors">
+            {allFilteredSelected ? <CheckSquare className="text-blue-600" size={20} /> : <Square size={20} />}
+          </div>
+          <span className="text-xs font-bold text-gray-500 group-hover:text-gray-700 uppercase tracking-widest">Select All Filtered</span>
+        </button>
+        {selectedIds.size > 0 && (
+          <span className="text-[10px] font-black bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full uppercase">
+            {selectedIds.size} Selected total
+          </span>
+        )}
       </div>
 
       {/* REQUEST LIST */}
