@@ -321,6 +321,8 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
   const [filterType, setFilterType] = useState('All Types');
   const [alert, setAlert] = useState<string | null>(null);
   const [modalState, setModalState] = useState<{ type: 'assign' | 'create'; req?: EnhancedRequest | null; isOpen: boolean }>({ type: 'create', isOpen: false });
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
 
   const notify = (msg: string) => { setAlert(msg); setTimeout(() => setAlert(null), 3500); };
 
@@ -433,6 +435,17 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
       return matchesSearch && matchesStatus && matchesPriority && matchesType;
     });
   }, [tickets, searchQuery, filterStatus, filterPriority, filterType]);
+
+  const totalPages = Math.ceil(filteredTickets.length / itemsPerPage);
+  const paginatedTickets = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredTickets.slice(start, start + itemsPerPage);
+  }, [filteredTickets, currentPage]);
+
+  // Reset to first page when filters change
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filterStatus, filterPriority, filterType]);
 
   const allFilteredSelected = filteredTickets.length > 0 && filteredTickets.every(t => selectedIds.has(t.id));
 
@@ -585,14 +598,8 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
       </div>
 
       {/* REQUEST LIST */}
-      <div key={tickets.length} className="space-y-4 pb-12">
-        {tickets.filter(t => { // Directly filter on tickets
-          const matchesSearch = !searchQuery || t.user.name.toLowerCase().includes(searchQuery.toLowerCase()) || t.requestId.toLowerCase().includes(searchQuery.toLowerCase());
-          const matchesStatus = filterStatus === 'All Status' || t.status === filterStatus;
-          const matchesPriority = filterPriority === 'All Priorities' || t.tag === filterPriority;
-          const matchesType = filterType === 'All Types' || t.category.toLowerCase().includes(filterType.toLowerCase());
-          return matchesSearch && matchesStatus && matchesPriority && matchesType;
-        }).map(t => (
+      <div key={tickets.length} className="space-y-4 pb-4">
+        {paginatedTickets.map(t => (
           <RequestItem
             key={t.id}
             request={t}
@@ -604,16 +611,46 @@ export const SupportPage: React.FC<SupportPageProps> = ({ broadcast }) => {
             onCancel={handleCancelRequest}
           />
         ))}
-        {tickets.filter(t => {
-          const matchesSearch = !searchQuery || t.user.name.toLowerCase().includes(searchQuery.toLowerCase()) || t.requestId.toLowerCase().includes(searchQuery.toLowerCase());
-          const matchesStatus = filterStatus === 'All Status' || t.status === filterStatus;
-          const matchesPriority = filterPriority === 'All Priorities' || t.tag === filterPriority;
-          const matchesType = filterType === 'All Types' || t.category.toLowerCase().includes(filterType.toLowerCase());
-          return matchesSearch && matchesStatus && matchesPriority && matchesType;
-        }).length === 0 && (
-            <div className="py-20 text-center bg-white rounded-xl border border-dashed border-gray-200 italic text-gray-400">No matching requests found.</div>
-          )}
+        {filteredTickets.length === 0 && (
+          <div className="py-20 text-center bg-white rounded-xl border border-dashed border-gray-200 italic text-gray-400">No matching requests found.</div>
+        )}
       </div>
+
+      {/* PAGINATION CONTROLS */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between bg-white px-6 py-4 rounded-xl border border-gray-200 shadow-sm">
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            Showing <span className="text-blue-600">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-blue-600">{Math.min(currentPage * itemsPerPage, filteredTickets.length)}</span> of <span className="text-blue-600">{filteredTickets.length}</span> Results
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className={`p-2 rounded-lg border transition-all ${currentPage === 1 ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-blue-300'}`}
+            >
+              <ChevronRight size={18} className="rotate-180" />
+            </button>
+
+            {[...Array(totalPages)].map((_, i) => (
+              <button
+                key={i + 1}
+                onClick={() => setCurrentPage(i + 1)}
+                className={`w-10 h-10 rounded-lg font-black text-xs transition-all ${currentPage === i + 1 ? 'bg-blue-600 text-white shadow-lg shadow-blue-100' : 'bg-white text-gray-500 border border-gray-200 hover:bg-gray-50'}`}
+              >
+                {i + 1}
+              </button>
+            ))}
+
+            <button
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+              className={`p-2 rounded-lg border transition-all ${currentPage === totalPages ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-blue-300'}`}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+      )}
       {/* BULK ACTION BAR */}
       {selectedIds.size > 0 && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-8 animate-in slide-in-from-bottom-10 z-[200] border border-white/10">

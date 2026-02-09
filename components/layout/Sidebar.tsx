@@ -76,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, naviga
                 className={isActive ? 'text-blue-600' : 'text-gray-400'}
               />
               <span className={isActive ? 'font-bold' : ''}>{item.label}</span>
-              {badges[item.id] > 0 && (
+              {(badges[item.id] ?? 0) > 0 && (
                 <span className="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                   {badges[item.id]}
                 </span>
@@ -86,17 +86,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, naviga
         })}
       </nav>
 
-      <div className="p-4 border-t border-gray-200">
-        <button
-          onClick={() => {
-            console.log('Student Dashboard clicked');
-          }}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white font-bold text-sm rounded-lg hover:bg-blue-700 transition-colors shadow-sm active:scale-95"
-        >
-          <GraduationCap size={18} />
-          Student Dashboard
-        </button>
-      </div>
     </div>
   );
 };
