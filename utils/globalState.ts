@@ -207,6 +207,12 @@ export const markMessagesAsRead = (messageIds: number[]) => {
   messageManager.update(updatedMessages);
 };
 
+export const markAllMessagesAsRead = () => {
+  const currentMessages = messageManager.getData();
+  const updatedMessages = currentMessages.map(msg => ({ ...msg, isRead: true }));
+  messageManager.update(updatedMessages);
+};
+
 export const subscribeToNotifications = notificationManager.subscribe;
 export const getGlobalNotifications = notificationManager.getData;
 export const addNotification = (notif: Omit<GeniusNotification, 'id' | 'timestamp' | 'isRead'>) => {
@@ -224,6 +230,7 @@ export const markNotificationRead = (id: string) => {
 };
 export const markAllNotificationsRead = () => {
   notificationManager.update(prev => prev.map(n => ({ ...n, isRead: true })));
+  markAllMessagesAsRead();
 };
 export const markNotificationsByLinkRead = (linkFragment: string) => {
   notificationManager.update(prev => prev.map(n => n.link?.includes(linkFragment) ? { ...n, isRead: true } : n));

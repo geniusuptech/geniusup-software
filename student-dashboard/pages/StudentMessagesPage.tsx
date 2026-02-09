@@ -173,7 +173,7 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
       );
 
       const latestMessage = convMessages.length > 0 ? convMessages[convMessages.length - 1] : null;
-      const unreadCount = convMessages.filter(msg => msg.sender !== 'student').length; // Simple unread
+      const unreadCount = convMessages.filter(msg => msg.sender !== 'student' && !msg.isRead).length;
 
       return {
         ...conv,
