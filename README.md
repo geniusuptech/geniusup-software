@@ -19,5 +19,25 @@ A synchronized, multi-role platform for student wellness and academic support.
 - **Manual Logging**: Quick entry for support sessions with customizable amounts and rate types.
 - **Financial Flow**: Streamlined path from session log to invoice submission and coordinator approval.
 
+## 🛠 Technical Backend Integration (SQL)
+
+The frontend is built with a decoupled architecture, ready to be connected to a SQL-based backend.
+
+### Architecture Overview
+The application uses a **Manager/Subscriber Pattern** centered in `utils/globalState.ts`. All UI components react to data updates via these managers, meaning no complex UI refactoring is needed when switching from mock data to a real database.
+
+### Integration Strategy for SQL Developers
+To connect a backend, follow these steps in `utils/globalState.ts`:
+
+1.  **Replace Mock Persistence**: Currently, data is stored in `localStorage` via `DataManager`. Replace these implementations with `async` fetch/axios calls to your API endpoints.
+2.  **API Bridge**:
+    - **Init**: In each manager's `subscribe` logic, implement an initial `GET` request to populate state from the database.
+    - **Updates**: Modify functions like `updateGlobalRequests`, `markMessageRead`, and `addNotification` to perform `POST/PUT/DELETE` requests to your SQL server before calling `manager.update()`.
+3.  **Data Models**:
+    - Ensure your SQL tables align with the interfaces defined in `types.ts` (e.g., `SupportRequest`, `Message`, `GeniusNotification`).
+    - Use ISO 8601 strings for dates to ensure compatibility with the frontend's formatting logic.
+4.  **Identity Management**:
+    - Replace the hardcoded user IDs in `data.ts` and `StudentApp.tsx` with IDs retrieved from your authentication layer (JWT/Sessions).
+
 ---
 *Built for speed, privacy, and seamless coordination.*
