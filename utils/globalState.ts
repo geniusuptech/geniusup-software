@@ -229,6 +229,10 @@ export const markNotificationsByLinkRead = (linkFragment: string) => {
   notificationManager.update(prev => prev.map(n => n.link?.includes(linkFragment) ? { ...n, isRead: true } : n));
 };
 
+export const clearAllNotifications = () => {
+  notificationManager.update([]);
+};
+
 export const subscribeToCoordinatorStatus = coordinatorStatusManager.subscribe;
 export const getGlobalCoordinatorStatus = coordinatorStatusManager.getData;
 export const updateGlobalCoordinatorStatus = coordinatorStatusManager.update;

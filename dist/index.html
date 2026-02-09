@@ -11,6 +11,19 @@
         font-family: 'Inter', sans-serif;
         background-color: #F9FAFB;
       }
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .animate-slide-up {
+        animation: slideUp 0.3s ease-out forwards;
+      }
     </style>
 
   <script type="importmap">
@@ -23,17 +36,16 @@
   }
 }
 </script>
-  <script type="module" crossorigin src="/assets/index-bcCyQ04H.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/vendor-ui-DKf_d-sd.js">
-  <link rel="modulepreload" crossorigin href="/assets/vendor-charts-CSP1l_if.js">
-  <link rel="modulepreload" crossorigin href="/assets/components-CXopzrjr.js">
+  <script type="module" crossorigin src="/assets/index-BRQdJeO1.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/vendor-ui-dnMfWo2B.js">
+  <link rel="modulepreload" crossorigin href="/assets/vendor-charts-CSv4bYKD.js">
+  <link rel="modulepreload" crossorigin href="/assets/components-BX9yym9L.js">
   <link rel="modulepreload" crossorigin href="/assets/vendor-utils-3SA47z_C.js">
-  <link rel="modulepreload" crossorigin href="/assets/pages-BBViTuu9.js">
-  <link rel="modulepreload" crossorigin href="/assets/dashboards-DAr7eUHY.js">
+  <link rel="modulepreload" crossorigin href="/assets/dashboards-D_sGVGs_.js">
 </head>
   <body>
     <div id="root"></div>
-    <!-- This script tag is required for Vite to load your React app -->
+    <!-- This script tag is required for Vite to load your React app -->
     <script>
       // Unregister service workers during development to prevent caching issues
       if ('serviceWorker' in navigator && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
