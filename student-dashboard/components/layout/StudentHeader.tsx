@@ -8,12 +8,14 @@ import {
 
 interface StudentHeaderProps {
   studentName?: string;
+  currentUserId?: string;
   onLogout?: () => void;
   onNavigate?: (link: string) => void;
 }
 
 export const StudentHeader: React.FC<StudentHeaderProps> = ({
   studentName = "Student",
+  currentUserId,
   onLogout,
   onNavigate
 }) => {
@@ -51,7 +53,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
         <div className="flex items-center gap-6">
 
           {/* Notifications */}
-          <NotificationPanel role="student" onNavigate={onNavigate} />
+          <NotificationPanel role="student" currentUserId={currentUserId} onNavigate={onNavigate} />
 
           <div className="h-8 w-px bg-gray-100" />
 

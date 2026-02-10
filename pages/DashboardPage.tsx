@@ -162,7 +162,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ navigateToMessages
 
             if (existingRequestIndex !== -1) {
               updatedRequests = currentRequests.map((r, i) =>
-                i === existingRequestIndex ? { ...r, assignedPartnerName: p.name, status: 'Pending' as const } : r
+                i === existingRequestIndex ? { ...r, assignedPartnerName: p.name, assignedPartnerId: p.id, status: 'Pending' as const } : r
               );
             } else {
               const newReq: SupportRequest = {
@@ -171,14 +171,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ navigateToMessages
                 user: {
                   name: studentName,
                   details: `${selectedStudentForAssignment.program}, ${selectedStudentForAssignment.year} • ${selectedStudentForAssignment.university}`,
-                  image: selectedStudentForAssignment.avatar
+                  image: selectedStudentForAssignment.avatar,
+                  id: selectedStudentForAssignment.id // Ensure Student ID is preserved
                 },
                 category: 'Academic Support Request',
                 status: 'Pending',
                 description: `Request for ${studentName} assigned to ${p.name}`,
                 submittedDate: 'Just Now',
                 tag: 'Normal',
-                assignedPartnerName: p.name
+                assignedPartnerName: p.name,
+                assignedPartnerId: p.id
               };
               updatedRequests = [newReq, ...currentRequests];
             }

@@ -53,10 +53,10 @@ export const StudentApp: React.FC = () => {
     'student',
     currentStudent ? currentStudent.id : 'student-default',
     (envelope: any) => {
-      console.log("Student App Sync Received:", envelope);
       if (envelope.type === 'TYPING') {
         updateGlobalTyping(envelope.from, envelope.data.isTyping);
       }
+
       if (envelope.type === 'UPDATE_REQUESTS') {
         const oldRequests = getGlobalRequests();
         const newRequests = envelope.data;
@@ -68,23 +68,37 @@ export const StudentApp: React.FC = () => {
           const newReq = newRequests.find((r: any) => r.user.id === currentStudent.id);
 
           if (newReq && (!oldReq || oldReq.status !== newReq.status)) {
-            if (['Assigned', 'Accepted', 'Resolved'].includes(newReq.status)) {
-              addNotification({
-                type: 'request',
-                title: 'Request Updated',
-                message: `Your support request is now ${newReq.status}`,
-                link: '/support',
-                targetRole: 'student'
-              });
+            // Check for Assigned (Pending), Accepted (Active) or Resolved status
+            if (['Pending', 'Active', 'Resolved'].includes(newReq.status)) {
+              // Deduplicate across tabs using localStorage
+              const notifKey = `notif_student_${newReq.id}_${newReq.status}`;
+              const lastNotifTime = parseInt(localStorage.getItem(notifKey) || '0');
+
+              if (Date.now() - lastNotifTime > 5000) {
+                localStorage.setItem(notifKey, Date.now().toString());
+
+                let msg = `Your support request is now ${newReq.status === 'Active' ? 'Accepted' : newReq.status}`;
+                if (newReq.status === 'Pending') msg = `A partner has been assigned to your request: ${newReq.assignedPartnerName}`;
+
+                addNotification({
+                  type: 'request',
+                  title: 'Request Updated',
+                  message: msg,
+                  link: '/support',
+                  targetRole: 'student',
+                  targetUserId: currentStudent.id
+                });
+              }
             }
           }
         }
       }
+
       if (envelope.type === 'PARTNER_STATUS') {
         const { partnerId, status } = envelope.data;
         updateGlobalPartners(prev => prev.map(p => p.id === partnerId ? { ...p, status } : p));
-        // No notification for partner status changes
       }
+
       if (envelope.type === 'COORDINATOR_STATUS') {
         updateGlobalCoordinatorStatus(envelope.data);
         addNotification({
@@ -95,9 +109,11 @@ export const StudentApp: React.FC = () => {
           targetRole: 'student'
         });
       }
+
       if (envelope.type === 'STUDENT_STATUS') {
         updateGlobalStudentStatus(envelope.data);
       }
+
       if (envelope.type === 'DIRECT_CHAT') {
         const incomingMessage: Message = {
           id: envelope.data.id || Date.now(),
@@ -1629,6 +1645,7 @@ export const StudentApp: React.FC = () => {
       />
       <StudentHeader
         studentName={currentStudent.name}
+        currentUserId={currentStudent.id}
         onNavigate={handleNotificationNavigate}
         onLogout={handleLogout}
       />

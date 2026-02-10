@@ -25,6 +25,10 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
   const [activeTab, setActiveTab] = React.useState<'active' | 'ready' | 'history'>('active');
   const [showSuccess, setShowSuccess] = React.useState(false);
   const [editingLog, setEditingLog] = React.useState<SupportLog | null>(null);
+  const [sortBy, setSortBy] = React.useState<'date-new' | 'date-old' | 'amount-high' | 'amount-low'>('date-new');
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [itemsPerPage, setItemsPerPage] = React.useState(10);
+  const [renamingInvoice, setRenamingInvoice] = React.useState<{ id: string, currentName: string } | null>(null);
 
   React.useEffect(() => {
     const unsubscribe = subscribeToLogs((updatedLogs) => setLocalLogs(updatedLogs));
@@ -38,7 +42,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
   const activeSessions = React.useMemo(() => partnerLogs.filter(l => l.status === 'Pending' || l.status === 'Submitted'), [partnerLogs]);
   const readyToSubmit = React.useMemo(() => partnerLogs.filter(l => l.status === 'Pending'), [partnerLogs]);
 
-  const historyInvoices = React.useMemo(() => {
+  const { allHistoryInvoices, paginatedHistoryInvoices, totalPages } = React.useMemo(() => {
     const grouped: Record<string, { id: string, total: number, date: string, status: string, count: number }> = {};
     partnerLogs.forEach(l => {
       if (l.invoiceId) {
@@ -53,8 +57,31 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
         else if (l.status === 'Submitted' && grouped[l.invoiceId].status !== 'Paid' && grouped[l.invoiceId].status !== 'Rejected') grouped[l.invoiceId].status = 'Submitted';
       }
     });
-    return Object.values(grouped).sort((a, b) => b.id.localeCompare(a.id));
-  }, [partnerLogs]);
+
+    // Apply sorting
+    const sorted = Object.values(grouped).sort((a, b) => {
+      switch (sortBy) {
+        case 'date-new':
+          return new Date(b.date).getTime() - new Date(a.date).getTime();
+        case 'date-old':
+          return new Date(a.date).getTime() - new Date(b.date).getTime();
+        case 'amount-high':
+          return b.total - a.total;
+        case 'amount-low':
+          return a.total - b.total;
+        default:
+          return 0;
+      }
+    });
+
+    // Calculate pagination
+    const totalPages = Math.ceil(sorted.length / itemsPerPage);
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    const paginated = sorted.slice(startIndex, endIndex);
+
+    return { allHistoryInvoices: sorted, paginatedHistoryInvoices: paginated, totalPages };
+  }, [partnerLogs, sortBy, currentPage, itemsPerPage]);
 
   const handleSubmitInvoice = () => {
     if (readyToSubmit.length === 0) return;
@@ -93,15 +120,30 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
     setEditingLog(null);
   };
 
+  const handleRenameInvoice = (oldId: string, newId: string) => {
+    if (!newId.trim() || newId === oldId) {
+      setRenamingInvoice(null);
+      return;
+    }
+    const updatedLogs = localLogs.map(log => {
+      if (log.invoiceId === oldId) {
+        return { ...log, invoiceId: newId };
+      }
+      return log;
+    });
+    updateGlobalLogs(updatedLogs);
+    setRenamingInvoice(null);
+  };
+
   return (
     <div className="space-y-8 animate-fade-in max-w-5xl mx-auto pb-20">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black text-gray-900 tracking-tight">Financial Hub</h1>
+          <h1 className="text-4xl font-black text-gray-900 tracking-tight">Financials & Reports</h1>
           <p className="text-gray-400 font-bold uppercase text-[10px] tracking-widest mt-1">Manage earnings & submissions</p>
         </div>
         <div className="flex gap-4">
-          <StatBox label="Total Earnings" value={`R${historyInvoices.filter(i => i.status === 'Paid').reduce((a, b) => a + b.total, 0).toLocaleString()}`} />
+          <StatBox label="Total Earnings" value={`R${allHistoryInvoices.filter(i => i.status === 'Paid').reduce((a, b) => a + b.total, 0).toLocaleString()}`} />
           <StatBox label="Pending" value={`R${partnerLogs.filter(l => l.status === 'Pending' || l.status === 'Submitted').reduce((a, b) => a + (b.cost || 0), 0).toLocaleString()}`} />
         </div>
       </header>
@@ -119,7 +161,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
       <div className="flex border-b border-gray-100 gap-8">
         <TabButton active={activeTab === 'active'} onClick={() => setActiveTab('active')} label="Active Sessions" count={activeSessions.length} />
         <TabButton active={activeTab === 'ready'} onClick={() => setActiveTab('ready')} label="Ready to Submit" count={readyToSubmit.length} />
-        <TabButton active={activeTab === 'history'} onClick={() => setActiveTab('history')} label="Invoice History" count={historyInvoices.length} />
+        <TabButton active={activeTab === 'history'} onClick={() => setActiveTab('history')} label="Invoice History" count={allHistoryInvoices.length} />
       </div>
 
       <div className="bg-white rounded-3xl border border-gray-50 shadow-sm overflow-hidden">
@@ -151,34 +193,64 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
 
         {activeTab === 'history' && (
           <div className="p-0">
-            {historyInvoices.length > 0 ? (
-              <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50/50 text-[10px] font-black uppercase text-gray-400 tracking-widest border-b border-gray-100">
-                  <tr>
-                    <th className="px-8 py-4">Invoice ID</th>
-                    <th className="px-8 py-4">Date</th>
-                    <th className="px-8 py-4">Status</th>
-                    <th className="px-8 py-4 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {historyInvoices.map(inv => (
-                    <tr key={inv.id} className="group hover:bg-gray-50 transition-colors cursor-pointer">
-                      <td className="px-8 py-6 font-black text-gray-900">{inv.id}</td>
-                      <td className="px-8 py-6 text-gray-500 font-bold">{inv.date}</td>
-                      <td className="px-8 py-6">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border
-                                                     ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
-                            inv.status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-100' :
-                              'bg-orange-50 text-orange-700 border-orange-100'}`}>
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6 text-right font-black text-gray-900 text-lg">R{inv.total.toLocaleString()}</td>
+            {allHistoryInvoices.length > 0 ? (
+              <>
+                <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                  <p className="text-sm font-bold text-gray-600">
+                    Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, allHistoryInvoices.length)} of {allHistoryInvoices.length} invoices
+                  </p>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => {
+                      setSortBy(e.target.value as any);
+                      setCurrentPage(1);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-gray-100 bg-white text-sm font-bold text-gray-700 cursor-pointer"
+                  >
+                    <option value="date-new">Newest First</option>
+                    <option value="date-old">Oldest First</option>
+                    <option value="amount-high">Highest Amount</option>
+                    <option value="amount-low">Lowest Amount</option>
+                  </select>
+                </div>
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-gray-50 font-black uppercase text-gray-400 tracking-tighter border-b border-gray-100">
+                    <tr>
+                      <th className="px-8 py-4 text-[10px]">Invoice ID</th>
+                      <th className="px-8 py-4 text-[10px]">Date</th>
+                      <th className="px-8 py-4 text-[10px]">Status</th>
+                      <th className="px-8 py-4 text-right text-[10px]">Amount</th>
+                      <th className="px-8 py-4 w-10"></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50 font-bold text-gray-600">
+                    {paginatedHistoryInvoices.map(inv => (
+                      <tr key={inv.id} className="group hover:bg-gray-50 transition-colors">
+                        <td className="px-8 py-6 font-black text-gray-900 uppercase">{inv.id}</td>
+                        <td className="px-8 py-6 text-gray-500 font-bold">{inv.date}</td>
+                        <td className="px-8 py-6">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border
+                                                       ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
+                              inv.status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-100' :
+                                'bg-orange-50 text-orange-700 border-orange-100'}`}>
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="px-8 py-6 text-right font-black text-gray-900 text-lg">R{inv.total.toLocaleString()}</td>
+                        <td className="px-4 py-6">
+                          <button
+                            onClick={() => setRenamingInvoice({ id: inv.id, currentName: inv.id })}
+                            className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"
+                            title="Rename Invoice"
+                          >
+                            <Pencil size={18} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             ) : (
               <div className="p-20 text-center"><EmptyState label="No invoice history" /></div>
             )}
@@ -186,11 +258,84 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
         )}
       </div>
 
+      {/* PAGINATION CONTROLS FOR INVOICE HISTORY */}
+      {activeTab === 'history' && allHistoryInvoices.length > 0 && (
+        <div className="flex items-center justify-between gap-4 mt-6 px-6">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+              disabled={currentPage === 1}
+              className="px-4 py-2 rounded-xl border border-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            >
+              Previous
+            </button>
+
+            <div className="flex items-center gap-1">
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => {
+                if (
+                  page === 1 ||
+                  page === totalPages ||
+                  (page >= currentPage - 1 && page <= currentPage + 1)
+                ) {
+                  return (
+                    <button
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                      className={`w-10 h-10 rounded-xl font-black text-sm transition-all ${currentPage === page
+                        ? 'bg-blue-600 text-white shadow-lg shadow-blue-100'
+                        : 'border border-gray-100 text-gray-700 hover:bg-gray-50'
+                        }`}
+                    >
+                      {page}
+                    </button>
+                  );
+                } else if (
+                  page === currentPage - 2 ||
+                  page === currentPage + 2
+                ) {
+                  return <span key={page} className="text-gray-400 px-2">...</span>;
+                }
+                return null;
+              })}
+            </div>
+
+            <button
+              onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage === totalPages}
+              className="px-4 py-2 rounded-xl border border-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            >
+              Next
+            </button>
+
+            <select
+              value={itemsPerPage}
+              onChange={(e) => {
+                setItemsPerPage(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="ml-4 px-4 py-2 rounded-xl border border-gray-100 bg-white text-sm font-bold text-gray-700 cursor-pointer"
+            >
+              <option value={5}>5 per page</option>
+              <option value={10}>10 per page</option>
+              <option value={20}>20 per page</option>
+              <option value={50}>50 per page</option>
+            </select>
+          </div>
+        </div>
+      )}
+
       <EditLogModal
         log={editingLog}
         isOpen={!!editingLog}
         onClose={() => setEditingLog(null)}
         onSave={handleUpdateLog}
+      />
+
+      <RenameInvoiceModal
+        invoice={renamingInvoice}
+        isOpen={!!renamingInvoice}
+        onClose={() => setRenamingInvoice(null)}
+        onSave={handleRenameInvoice}
       />
     </div>
   );
@@ -304,19 +449,19 @@ const TabButton = ({ active, onClick, label, count }: any) => (
 
 const SimpleTable = ({ logs, hideCost, onEdit }: { logs: SupportLog[], hideCost: boolean, onEdit?: (log: SupportLog) => void }) => (
   <table className="w-full text-left text-sm">
-    <thead className="bg-gray-50/50 text-[10px] font-black uppercase text-gray-400 tracking-widest border-b border-gray-100">
+    <thead className="bg-gray-50 font-black uppercase text-gray-400 tracking-tighter border-b border-gray-100">
       <tr>
-        <th className="px-8 py-4">Date</th>
-        <th className="px-8 py-4">Student</th>
-        <th className="px-8 py-4">Type</th>
-        {!hideCost && <th className="px-8 py-4 text-right">Cost</th>}
+        <th className="px-8 py-4 text-[10px]">Date</th>
+        <th className="px-8 py-4 text-[10px]">Student</th>
+        <th className="px-8 py-4 text-[10px]">Type</th>
+        {!hideCost && <th className="px-8 py-4 text-right text-[10px]">Cost</th>}
         {onEdit && <th className="px-8 py-4 w-10"></th>}
       </tr>
     </thead>
-    <tbody className="divide-y divide-gray-50">
+    <tbody className="divide-y divide-gray-50 font-bold text-gray-600">
       {logs.map((log, idx) => (
         <tr key={idx} className="group hover:bg-gray-50 transition-colors">
-          <td className="px-8 py-5 text-gray-500 font-bold">{log.date}</td>
+          <td className="px-8 py-5 text-gray-500 font-bold whitespace-nowrap">{log.date}</td>
           <td className="px-8 py-5 font-black text-gray-900">{log.studentName}</td>
           <td className="px-8 py-5 text-gray-400 font-bold">{log.rateType}</td>
           {!hideCost && <td className="px-8 py-5 text-right font-black text-gray-900">R{(log.cost || 0).toLocaleString()}</td>}
@@ -345,4 +490,58 @@ const EmptyState = ({ label }: any) => (
     <CreditCard size={48} />
     <p className="font-black uppercase tracking-widest text-xs">{label}</p>
   </div>
-);
+); const RenameInvoiceModal: React.FC<{
+  invoice: { id: string, currentName: string } | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSave: (oldId: string, newId: string) => void;
+}> = ({ invoice, isOpen, onClose, onSave }) => {
+  const [newName, setNewName] = React.useState('');
+
+  React.useEffect(() => {
+    if (invoice) setNewName(invoice.currentName);
+  }, [invoice]);
+
+  if (!isOpen || !invoice) return null;
+
+  const handleSave = () => {
+    onSave(invoice.id, newName);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-300">
+      <div className="bg-white rounded-[40px] w-full max-w-md shadow-2xl p-10 animate-in zoom-in-95 duration-300 border-8 border-gray-50 relative">
+        <button onClick={onClose} className="absolute top-8 right-8 text-gray-300 hover:text-gray-900 transition-colors">
+          <CloseIcon size={24} />
+        </button>
+        <h2 className="text-2xl font-black text-gray-900 mb-6">Rename Invoice</h2>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-black uppercase text-gray-400 tracking-widest mb-2">New Invoice ID</label>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-gray-100 focus:ring-2 focus:ring-blue-500 outline-none font-bold"
+              placeholder="Enter new invoice ID"
+            />
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              onClick={onClose}
+              className="flex-1 px-6 py-3 rounded-xl border border-gray-100 text-gray-700 font-black text-sm hover:bg-gray-50 transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              className="flex-1 px-6 py-3 rounded-xl bg-blue-600 text-white font-black text-sm hover:bg-blue-700 shadow-lg shadow-blue-100 transition-all active:scale-95"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

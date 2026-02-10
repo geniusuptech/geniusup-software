@@ -96,15 +96,11 @@ function App() {
   // --- 2. SYNC LOGIC ---
   // The Coordinator uses 'admin-1' as their unique ID
   const { broadcast, sendDirect } = useSync('coordinator', 'admin-1', (envelope: SyncEnvelope) => {
-    console.log("Coordinator received sync:", envelope);
     if (envelope.type === 'TYPING') {
       updateGlobalTyping(envelope.from, envelope.data.isTyping);
     }
     if (envelope.type === 'UPDATE_LOGS') {
       updateGlobalLogs(envelope.data); // Update global state
-    }
-    if (envelope.type === 'UPDATE_REQUESTS') {
-      updateGlobalRequests(envelope.data); // Update global state
     }
     if (envelope.type === 'PARTNER_STATUS') {
       const { partnerId, status } = envelope.data;
@@ -121,14 +117,65 @@ function App() {
       updateGlobalCoordinatorStatus(envelope.data);
     }
     if (envelope.type === 'UPDATE_REQUESTS') {
-      updateGlobalRequests(envelope.data);
-      addNotification({
-        type: 'request',
-        title: 'Support Requests Updated',
-        message: 'Support requests have been updated/assigned.',
-        link: '/support',
-        targetRole: 'coordinator'
-      });
+      const oldRequests = getGlobalRequests();
+      const newRequests = envelope.data;
+
+      // Only detection notifications if we are the Coordinator
+      // Students and Partners now handle their own in StudentApp/PartnerApp
+      if (dashboardType === 'coordinator') {
+        newRequests.forEach((req: any) => {
+          const oldReq = oldRequests.find(r => r.id === req.id);
+
+          // 1. New Request
+          if (!oldReq) {
+            const lastNotifTime = parseInt(sessionStorage.getItem(`notif_new_${req.id}`) || '0');
+            if (Date.now() - lastNotifTime > 2000) {
+              sessionStorage.setItem(`notif_new_${req.id}`, Date.now().toString());
+              addNotification({
+                type: 'request',
+                title: 'New Support Request',
+                message: `**${req.user.name}** has submitted a new support request: "${req.category}"`,
+                link: '/support',
+                targetRole: 'coordinator'
+              });
+            }
+          } else {
+            // 2. Completed
+            if (req.status === 'Completed' && oldReq.status !== 'Completed') {
+              const lastNotifTime = parseInt(sessionStorage.getItem(`notif_complete_${req.id}`) || '0');
+              if (Date.now() - lastNotifTime > 2000) {
+                sessionStorage.setItem(`notif_complete_${req.id}`, Date.now().toString());
+                addNotification({
+                  type: 'status',
+                  title: 'Assignment Completed',
+                  message: `${req.assignedPartnerName || 'Partner'} has marked the assignment for student **${req.user.name}** as completed.`,
+                  link: '/support',
+                  targetRole: 'coordinator'
+                });
+              }
+            }
+
+            // 3. Accepted (For Coordinator view)
+            if ((req.status as any) === 'Active' && (oldReq.status as any) !== 'Active') {
+              const lastNotifTime = parseInt(sessionStorage.getItem(`notif_accept_${req.id}`) || '0');
+              if (Date.now() - lastNotifTime > 2000) {
+                sessionStorage.setItem(`notif_accept_${req.id}`, Date.now().toString());
+                addNotification({
+                  type: 'status',
+                  title: 'Assignment Accepted',
+                  message: `${req.assignedPartnerName || 'Partner'} has accepted the assignment for **${req.user.name}**.`,
+                  link: '/support',
+                  targetRole: 'coordinator'
+                });
+              }
+            }
+          }
+        });
+
+        // ONLY update global state if we are the coordinator
+        // Otherwise, the sub-app (PartnerApp/StudentApp) will handle it
+        updateGlobalRequests(newRequests);
+      }
     }
     if (envelope.type === 'DIRECT_CHAT' || envelope.type === 'CHAT_MONITOR') {
       const incomingMessage: Message = {

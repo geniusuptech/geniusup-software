@@ -6,10 +6,8 @@ import {
     Download,
     FileText,
     Filter,
-    MoreVertical,
     ChevronRight,
     Search,
-    X,
     MessageSquare,
     AlertTriangle,
     ChevronDown,
@@ -40,14 +38,17 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
     const [searchQuery, setSearchQuery] = useState('');
     const [showPaySuccess, setShowPaySuccess] = useState(false);
     const [expandedInvoice, setExpandedInvoice] = useState<string | null>(null);
-    const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+    const [sortBy, setSortBy] = useState<'date-new' | 'date-old' | 'amount-high' | 'amount-low' | 'partner-az' | 'partner-za'>('date-new');
+    const [currentPage, setCurrentPage] = useState(1);
+    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [dateFilter, setDateFilter] = useState<'all' | 'week' | 'month'>('all');
 
     useEffect(() => {
         const unsubscribe = subscribeToLogs(updatedLogs => setLogs(updatedLogs));
         return () => unsubscribe();
     }, []);
 
-    const invoices = useMemo(() => {
+    const { allInvoices, paginatedInvoices, totalPages } = useMemo(() => {
         const grouped: Record<string, Invoice> = {};
 
         logs.forEach((log: SupportLog) => {
@@ -75,15 +76,59 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
             }
         });
 
-        return Object.values(grouped).filter((inv: Invoice) => {
+        let filtered = Object.values(grouped).filter((inv: Invoice) => {
             const matchesStatus = filterStatus === 'All' || inv.status === filterStatus;
             const matchesSearch = inv.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 inv.partnerName.toLowerCase().includes(searchQuery.toLowerCase());
-            return matchesStatus && matchesSearch;
-        }).sort((a, b) => b.id.localeCompare(a.id));
-    }, [logs, filterStatus, searchQuery]);
 
-    const handleUpdateStatus = (invoiceId: string, newStatus: 'Paid' | 'Rejected') => {
+            // Date filtering
+            let matchesDate = true;
+            if (dateFilter !== 'all') {
+                const invoiceDate = new Date(inv.date);
+                const now = new Date();
+                const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+                const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+                if (dateFilter === 'week') {
+                    matchesDate = invoiceDate >= weekAgo;
+                } else if (dateFilter === 'month') {
+                    matchesDate = invoiceDate >= monthAgo;
+                }
+            }
+
+            return matchesStatus && matchesSearch && matchesDate;
+        });
+
+        // Apply sorting
+        const sorted = [...filtered].sort((a, b) => {
+            switch (sortBy) {
+                case 'date-new':
+                    return new Date(b.date).getTime() - new Date(a.date).getTime();
+                case 'date-old':
+                    return new Date(a.date).getTime() - new Date(b.date).getTime();
+                case 'amount-high':
+                    return b.total - a.total;
+                case 'amount-low':
+                    return a.total - b.total;
+                case 'partner-az':
+                    return a.partnerName.localeCompare(b.partnerName);
+                case 'partner-za':
+                    return b.partnerName.localeCompare(a.partnerName);
+                default:
+                    return 0;
+            }
+        });
+
+        // Calculate pagination
+        const totalPages = Math.ceil(sorted.length / itemsPerPage);
+        const startIndex = (currentPage - 1) * itemsPerPage;
+        const endIndex = startIndex + itemsPerPage;
+        const paginated = sorted.slice(startIndex, endIndex);
+
+        return { allInvoices: sorted, paginatedInvoices: paginated, totalPages };
+    }, [logs, filterStatus, searchQuery, sortBy, currentPage, itemsPerPage, dateFilter]);
+
+    const handleUpdateStatus = (invoiceId: string, newStatus: 'Paid' | 'Rejected' | 'Submitted') => {
         const paymentDate = newStatus === 'Paid' ? new Date().toISOString().split('T')[0] : undefined;
         const updatedLogs = logs.map((log: SupportLog) => {
             if (log.invoiceId === invoiceId) {
@@ -93,10 +138,15 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
         });
 
         updateGlobalLogs(updatedLogs);
+
+        const notificationMessage = newStatus === 'Submitted'
+            ? `Your invoice ${invoiceId} has been re-approved and is under review.`
+            : `Your invoice ${invoiceId} has been ${newStatus.toLowerCase()}.`;
+
         addNotification({
             type: 'status',
-            title: `Invoice ${newStatus}`,
-            message: `Your invoice ${invoiceId} has been ${newStatus.toLowerCase()}.`,
+            title: `Invoice ${newStatus === 'Submitted' ? 'Re-approved' : newStatus}`,
+            message: notificationMessage,
             link: '/reports',
             targetRole: 'partner'
         });
@@ -105,11 +155,10 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
             setShowPaySuccess(true);
             setTimeout(() => setShowPaySuccess(false), 3000);
         }
-        setOpenMenuId(null);
     };
 
     const handleExportInvoice = (invoiceId: string) => {
-        const invoice = invoices.find((inv: Invoice) => inv.id === invoiceId);
+        const invoice = allInvoices.find((inv: Invoice) => inv.id === invoiceId);
         if (!invoice) return;
         const wb = XLSX.utils.book_new();
         const summaryData = [
@@ -142,22 +191,58 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
                 </div>
                 <div className="flex items-center gap-3">
                     <div className="relative">
+                        <select
+                            value={dateFilter}
+                            onChange={(e) => {
+                                setDateFilter(e.target.value as any);
+                                setCurrentPage(1);
+                            }}
+                            className="px-4 py-2 rounded-xl border border-gray-100 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm font-bold text-gray-700 cursor-pointer appearance-none pr-10"
+                        >
+                            <option value="all">All Time</option>
+                            <option value="week">Last 7 Days</option>
+                            <option value="month">Last 30 Days</option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
+                    </div>
+                    <div className="relative">
+                        <select
+                            value={sortBy}
+                            onChange={(e) => {
+                                setSortBy(e.target.value as any);
+                                setCurrentPage(1); // Reset to first page on sort change
+                            }}
+                            className="px-4 py-2 rounded-xl border border-gray-100 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm font-bold text-gray-700 cursor-pointer appearance-none pr-10"
+                        >
+                            <option value="date-new">Newest First</option>
+                            <option value="date-old">Oldest First</option>
+                            <option value="amount-high">Highest Amount</option>
+                            <option value="amount-low">Lowest Amount</option>
+                            <option value="partner-az">Partner A-Z</option>
+                            <option value="partner-za">Partner Z-A</option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
+                    </div>
+                    <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
                         <input
                             type="text"
                             placeholder="Search..."
                             className="pl-9 pr-4 py-2 rounded-xl border border-gray-100 bg-white focus:ring-2 focus:ring-blue-500 outline-none w-48 transition-all text-sm font-bold"
                             value={searchQuery}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                setSearchQuery(e.target.value);
+                                setCurrentPage(1); // Reset to first page on search
+                            }}
                         />
                     </div>
                 </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <StatCard label="Awaiting Review" value={`R${invoices.filter(i => i.status === 'Submitted').reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={Clock} color="orange" />
-                <StatCard label="Paid (Monthly)" value={`R${invoices.filter(i => i.status === 'Paid').reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={CheckCircle} color="green" />
-                <StatCard label="Total Invoiced" value={`R${invoices.reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={FileText} color="blue" />
+                <StatCard label="Awaiting Review" value={`R${allInvoices.filter(i => i.status === 'Submitted').reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={Clock} color="orange" />
+                <StatCard label="Paid (Monthly)" value={`R${allInvoices.filter(i => i.status === 'Paid').reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={CheckCircle} color="green" />
+                <StatCard label="Total Invoiced" value={`R${allInvoices.reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={FileText} color="blue" />
             </div>
 
             <div className="flex border-b border-gray-100 gap-8">
@@ -174,83 +259,90 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
             </div>
 
             <div className="space-y-4">
-                {invoices.length === 0 ? (
+                {paginatedInvoices.length === 0 ? (
                     <div className="bg-white rounded-3xl border border-dashed border-gray-200 p-20 text-center">
                         <p className="text-gray-400 font-black uppercase tracking-widest text-sm">No Invoices Found</p>
                     </div>
                 ) : (
-                    invoices.map((inv: Invoice) => (
+                    paginatedInvoices.map((inv: Invoice) => (
                         <div key={inv.id} className="bg-white rounded-3xl border border-gray-100 overflow-hidden hover:shadow-xl transition-all group">
-                            <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                                <div className="flex items-center gap-4">
-                                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center 
-                                        ${inv.status === 'Paid' ? 'bg-green-50 text-green-600' : inv.status === 'Rejected' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
-                                        <FileText size={28} />
-                                    </div>
-                                    <div>
-                                        <div className="flex items-center gap-2">
-                                            <h4 className="font-black text-gray-900 text-lg uppercase">{inv.id}</h4>
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter border
-                                                ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
-                                                    inv.status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-100' :
-                                                        'bg-orange-50 text-orange-700 border-orange-100'}`}>
-                                                {inv.status}
-                                            </span>
+                            <div
+                                className="p-6 cursor-pointer"
+                                onClick={() => setExpandedInvoice(expandedInvoice === inv.id ? null : inv.id)}
+                            >
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                                    <div className="flex items-center gap-4">
+                                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center 
+                                            ${inv.status === 'Paid' ? 'bg-green-50 text-green-600' : inv.status === 'Rejected' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
+                                            <FileText size={28} />
                                         </div>
-                                        <p className="text-sm text-gray-500 font-bold">{inv.partnerName} • {inv.count} logs • {inv.date}</p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col md:items-end">
-                                    <p className="text-3xl font-black text-gray-900 tracking-tight">R{inv.total.toLocaleString()}</p>
-                                    <button
-                                        onClick={() => setExpandedInvoice(expandedInvoice === inv.id ? null : inv.id)}
-                                        className="text-[10px] font-black uppercase text-blue-600 hover:underline flex items-center gap-1 mt-1"
-                                    >
-                                        {expandedInvoice === inv.id ? 'Hide Details' : 'View full details'}
-                                        {expandedInvoice === inv.id ? <X size={10} /> : <ChevronDown size={10} />}
-                                    </button>
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                    {inv.status === 'Submitted' && (
-                                        <button
-                                            onClick={() => handleUpdateStatus(inv.id, 'Paid')}
-                                            className="px-6 py-3 rounded-xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 shadow-lg shadow-blue-100 transition-all active:scale-95"
-                                        >
-                                            APPROVE & PAY
-                                        </button>
-                                    )}
-                                    <div className="relative">
-                                        <button
-                                            onClick={() => setOpenMenuId(openMenuId === inv.id ? null : inv.id)}
-                                            className="p-3 rounded-xl border border-gray-100 text-gray-400 hover:bg-gray-50 transition-colors"
-                                        >
-                                            <MoreVertical size={20} />
-                                        </button>
-                                        {openMenuId === inv.id && (
-                                            <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 z-50 animate-fade-in-up">
-                                                <button onClick={() => handleExportInvoice(inv.id)} className="w-full text-left px-4 py-3 text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-2">
-                                                    <Download size={14} className="text-gray-400" /> Export to XLSX
-                                                </button>
-                                                <button
-                                                    onClick={() => {
-                                                        if (navigateToMessages && inv.partnerId) {
-                                                            navigateToMessages(inv.partnerId, 'partner');
-                                                        }
-                                                        setOpenMenuId(null);
-                                                    }}
-                                                    className="w-full text-left px-4 py-3 text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                                >
-                                                    <MessageSquare size={14} className="text-gray-400" /> Message Partner
-                                                </button>
-                                                {inv.status === 'Submitted' && (
-                                                    <button onClick={() => handleUpdateStatus(inv.id, 'Rejected')} className="w-full text-left px-4 py-3 text-xs font-bold text-red-600 hover:bg-red-50 border-t border-gray-50 flex items-center gap-2">
-                                                        <AlertTriangle size={14} /> Reject Invoice
-                                                    </button>
-                                                )}
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <h4 className="font-black text-gray-900 text-lg uppercase">{inv.id}</h4>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter border
+                                                    ${inv.status === 'Paid' ? 'bg-green-50 text-green-700 border-green-100' :
+                                                        inv.status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-100' :
+                                                            'bg-orange-50 text-orange-700 border-orange-100'}`}>
+                                                    {inv.status}
+                                                </span>
                                             </div>
-                                        )}
+                                            <p className="text-sm text-gray-500 font-bold">{inv.partnerName} • {inv.count} logs • {inv.date}</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-4">
+                                        <div className="flex flex-col items-end">
+                                            <p className="text-3xl font-black text-gray-900 tracking-tight">R{inv.total.toLocaleString()}</p>
+                                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mt-1">
+                                                {expandedInvoice === inv.id ? 'Click to hide' : 'Click to expand'}
+                                            </p>
+                                        </div>
+
+                                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                onClick={() => handleExportInvoice(inv.id)}
+                                                className="p-3 rounded-xl border border-gray-100 text-gray-600 hover:bg-gray-50 hover:border-gray-200 transition-all"
+                                                title="Export to XLSX"
+                                            >
+                                                <Download size={20} />
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    if (navigateToMessages && inv.partnerId) {
+                                                        navigateToMessages(inv.partnerId, 'partner');
+                                                    }
+                                                }}
+                                                className="p-3 rounded-xl border border-gray-100 text-gray-600 hover:bg-gray-50 hover:border-gray-200 transition-all"
+                                                title="Message Partner"
+                                            >
+                                                <MessageSquare size={20} />
+                                            </button>
+                                            {inv.status === 'Submitted' && (
+                                                <>
+                                                    <button
+                                                        onClick={() => handleUpdateStatus(inv.id, 'Paid')}
+                                                        className="px-6 py-3 rounded-xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 shadow-lg shadow-blue-100 transition-all active:scale-95"
+                                                    >
+                                                        APPROVE & PAY
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleUpdateStatus(inv.id, 'Rejected')}
+                                                        className="p-3 rounded-xl border border-red-100 text-red-600 hover:bg-red-50 transition-all"
+                                                        title="Reject Invoice"
+                                                    >
+                                                        <AlertTriangle size={20} />
+                                                    </button>
+                                                </>
+                                            )}
+                                            {inv.status === 'Rejected' && (
+                                                <button
+                                                    onClick={() => handleUpdateStatus(inv.id, 'Submitted')}
+                                                    className="px-6 py-3 rounded-xl bg-green-600 text-white font-black text-xs hover:bg-green-700 shadow-lg shadow-green-100 transition-all active:scale-95"
+                                                >
+                                                    RE-APPROVE
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -288,6 +380,79 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
                     ))
                 )}
             </div>
+
+            {/* PAGINATION CONTROLS */}
+            {allInvoices.length > 0 && (
+                <div className="flex flex-col md:flex-row items-center justify-between gap-4 mt-8">
+                    <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-gray-600">
+                            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, allInvoices.length)} of {allInvoices.length} invoices
+                        </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                            disabled={currentPage === 1}
+                            className="px-4 py-2 rounded-xl border border-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                        >
+                            Previous
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => {
+                                // Show first page, last page, current page, and pages around current
+                                if (
+                                    page === 1 ||
+                                    page === totalPages ||
+                                    (page >= currentPage - 1 && page <= currentPage + 1)
+                                ) {
+                                    return (
+                                        <button
+                                            key={page}
+                                            onClick={() => setCurrentPage(page)}
+                                            className={`w-10 h-10 rounded-xl font-black text-sm transition-all ${currentPage === page
+                                                ? 'bg-blue-600 text-white shadow-lg shadow-blue-100'
+                                                : 'border border-gray-100 text-gray-700 hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            {page}
+                                        </button>
+                                    );
+                                } else if (
+                                    page === currentPage - 2 ||
+                                    page === currentPage + 2
+                                ) {
+                                    return <span key={page} className="text-gray-400 px-2">...</span>;
+                                }
+                                return null;
+                            })}
+                        </div>
+
+                        <button
+                            onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                            disabled={currentPage === totalPages}
+                            className="px-4 py-2 rounded-xl border border-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                        >
+                            Next
+                        </button>
+
+                        <select
+                            value={itemsPerPage}
+                            onChange={(e) => {
+                                setItemsPerPage(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
+                            className="ml-4 px-4 py-2 rounded-xl border border-gray-100 bg-white text-sm font-bold text-gray-700 cursor-pointer"
+                        >
+                            <option value={5}>5 per page</option>
+                            <option value={10}>10 per page</option>
+                            <option value={20}>20 per page</option>
+                            <option value={50}>50 per page</option>
+                        </select>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

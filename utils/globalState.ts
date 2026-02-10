@@ -23,6 +23,7 @@ type SingleListener<T> = (data: T) => void;
 const createSubscriptionManager = <T>(initialData: T[]) => {
   let currentData: T[] = initialData;
   const listeners = new Set<Listener<T>>();
+  let notifyTimeout: NodeJS.Timeout | null = null;
 
   const subscribe = (listener: Listener<T>) => {
     listener(currentData); // Immediate callback
@@ -33,7 +34,10 @@ const createSubscriptionManager = <T>(initialData: T[]) => {
   };
 
   const notify = () => {
-    listeners.forEach(listener => listener(currentData));
+    if (notifyTimeout) clearTimeout(notifyTimeout);
+    notifyTimeout = setTimeout(() => {
+      listeners.forEach(listener => listener(currentData));
+    }, 50); // Debounce notifications by 50ms
   };
 
   const update = (newData: T[] | ((prev: T[]) => T[])) => {

@@ -15,6 +15,7 @@ export interface GeniusNotification {
   link?: string;
   targetRole: 'coordinator' | 'partner' | 'student';
   userId?: string;
+  targetUserId?: string; // For specific user targeting
 }
 
 export interface Attachment {

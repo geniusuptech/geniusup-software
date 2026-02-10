@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle, XCircle, Clock, User, MessageSquare, PlusCircle, Calendar, Mail, Phone } from 'lucide-react';
 import { Partner, SupportRequest } from '../../types';
+import { addNotification } from '../../utils/globalState';
 
 interface AssignmentsProps {
   partner: Partner;
@@ -34,7 +35,8 @@ export const Assignments: React.FC<AssignmentsProps> = ({
     onUpdateRequests(prev => prev.map(r => {
       if (r.id === requestId) {
         // Change status to 'Active' to signify the partner has taken it
-        return { ...r, status: 'Active' };
+        // Ensure we reinforce the partner ID linkage
+        return { ...r, status: 'Active', assignedPartnerId: partner.id };
       }
       return r;
     }));
@@ -52,7 +54,7 @@ export const Assignments: React.FC<AssignmentsProps> = ({
     onUpdateRequests(prev => prev.map(r => {
       if (r.id === requestId) {
         // Reset status to 'Open' and clear assigned partner
-        return { ...r, status: 'Open', assignedPartnerName: undefined };
+        return { ...r, status: 'Open', assignedPartnerName: undefined, assignedPartnerId: undefined };
       }
       return r;
     }));
@@ -63,12 +65,16 @@ export const Assignments: React.FC<AssignmentsProps> = ({
   };
 
   const handleCompleteAssignment = (requestId: string) => {
+    // Just update the request. The broadcast in PartnerApp will send it out.
+    // Relies on App.tsx to catch the change and notify.
+
     onUpdateRequests(prev => prev.map(r => {
       if (r.id === requestId) {
         return { ...r, status: 'Completed' as any };
       }
       return r;
     }));
+
     setToastMessage("Assignment marked as Completed.");
     setTimeout(() => setToastMessage(null), 4000);
   };

@@ -57,11 +57,8 @@ import {
   updateGlobalMessages,
   updateGlobalTyping, subscribeToCoordinatorStatus, getGlobalCoordinatorStatus, updateGlobalCoordinatorStatus,
   subscribeToStudentStatus, getGlobalStudentStatus, updateGlobalStudentStatus,
-  addNotification,
-  Message,
-  SelectedRecipientState,
-  subscribeToSelectedRecipient,
-  Attachment
+  addNotification, updateGlobalPartners,
+  Attachment, Message, SelectedRecipientState, subscribeToSelectedRecipient, getGlobalSelectedRecipient
 } from '../utils/globalState';
 import { useSync } from '@/useSync';
 import { NotificationPanel } from '../components/common/NotificationPanel';
@@ -146,10 +143,28 @@ export function PartnerApp() {
 
   // --- SYNC LOGIC ---
   const { broadcast, sendDirect } = useSync('partner', currentUser?.id || 'partner-default', (envelope) => {
-    console.log("Partner received sync:", envelope);
-
     if (envelope.type === 'TYPING') {
       updateGlobalTyping(envelope.from, envelope.data.isTyping);
+    }
+
+    if (envelope.type === 'COORDINATOR_STATUS') {
+      updateGlobalCoordinatorStatus(envelope.data);
+      addNotification({
+        type: 'status',
+        title: 'Coordinator Status Update',
+        message: `Student coordinator is now ${envelope.data.status}`,
+        link: '/messages',
+        targetRole: 'partner'
+      });
+    }
+
+    if (envelope.type === 'STUDENT_STATUS') {
+      updateGlobalStudentStatus(envelope.data);
+    }
+
+    if (envelope.type === 'PARTNER_STATUS') {
+      const { partnerId, status } = envelope.data;
+      updateGlobalPartners(prev => prev.map(p => p.id === partnerId ? { ...p, status } : p));
     }
 
     if (envelope.type === 'DIRECT_CHAT' || envelope.type === 'CHAT_MONITOR') {
@@ -191,6 +206,38 @@ export function PartnerApp() {
             targetRole: 'partner'
           });
         }
+      }
+    }
+
+    if (envelope.type === 'UPDATE_REQUESTS') {
+      const newRequests = envelope.data;
+      const oldRequests = getGlobalRequests();
+
+      // Update global state immediately
+      updateGlobalRequests(newRequests);
+
+      // Check for New Assignment for THIS partner
+      if (currentUser?.id) {
+        newRequests.forEach((req: any) => {
+          // Rule: Notify if assigned to ME and (was not previously assigned to me OR status just became Pending)
+          // We use localStorage to track what we've ALREADY notified for THIS partner to survive polling-state updates.
+          if (req.assignedPartnerId === currentUser.id && req.status === 'Pending') {
+            const notifiedKey = `notif_partner_assign_${req.id}_${currentUser.id}`;
+            const lastNotifTime = parseInt(localStorage.getItem(notifiedKey) || '0');
+
+            if (Date.now() - lastNotifTime > 5000) {
+              localStorage.setItem(notifiedKey, Date.now().toString());
+              addNotification({
+                type: 'request',
+                title: 'New Assignment',
+                message: `You have been assigned a new student: ${req.user.name}`,
+                link: '/assignments',
+                targetRole: 'partner',
+                targetUserId: currentUser.id
+              });
+            }
+          }
+        });
       }
     }
   });
@@ -254,6 +301,19 @@ export function PartnerApp() {
     updateGlobalRequests(updatedRequests);
     syncData('UPDATE_REQUESTS', updatedRequests);
   };
+
+  // Listen for external request updates to trigger notifications (moved from App.tsx)
+  useEffect(() => {
+    const unsubscribe = subscribeToRequests((newRequests) => {
+      // We need to compare with previous requests to detect changes
+      // effectively "oldReq" vs "newReq" logic here?
+      // Actually, we can just hook into the sync envelope processing like App.tsx does
+      // But since we are already inside PartnerApp, let's keep it simple.
+      // Wait, doing it in state subscription is risky because we don't know WHAT changed.
+      // Better to do it in the useSync callback.
+    });
+    return () => unsubscribe();
+  }, []);
 
   const updatePartnerStatus = (newStatus: string) => {
     if (currentUser) {
@@ -492,7 +552,7 @@ export function PartnerApp() {
       <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
         <header className="h-16 bg-white/80 backdrop-blur-md border-b border-gray-200 sticky top-0 z-10 px-8 flex justify-end items-center gap-6">
           <div className="flex items-center gap-6">
-            <NotificationPanel role="partner" />
+            <NotificationPanel role="partner" currentUserId={currentUser?.id} />
             <div className="h-8 w-px bg-gray-100" />
 
             {/* Coordinator Status Indicator */}

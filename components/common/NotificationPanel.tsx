@@ -11,15 +11,30 @@ import { GeniusNotification } from '../../types';
 
 export const NotificationPanel: React.FC<{
     role?: 'student' | 'partner' | 'coordinator';
+    currentUserId?: string;
     onNavigate?: (link: string) => void
-}> = ({ role, onNavigate }) => {
+}> = ({ role, currentUserId, onNavigate }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [allNotifications, setAllNotifications] = useState<GeniusNotification[]>(getGlobalNotifications());
 
     const notifications = useMemo(() => {
         if (!role) return allNotifications;
-        return allNotifications.filter(n => n.targetRole === role);
-    }, [allNotifications, role]);
+        return allNotifications.filter(n => {
+            // Must match role
+            if (n.targetRole !== role) return false;
+
+            // If notification has a specific target user, it MUST match
+            if (n.targetUserId) {
+                const isMatch = n.targetUserId === currentUserId;
+                return isMatch;
+            }
+
+            // If NO targetUserId, it's a broadcast to the role (e.g. Coordinator alerts)
+            // BUT if it's a student/partner specific alert type, we might want to be careful.
+            // For now, allow role-broadcasts if no specific target.
+            return true;
+        });
+    }, [allNotifications, role, currentUserId]);
 
     const unreadCount = notifications.filter(n => !n.isRead).length;
 
