@@ -39,5 +39,11 @@ To connect a backend, follow these steps in `utils/globalState.ts`:
 4.  **Identity Management**:
     - Replace the hardcoded user IDs in `data.ts` and `StudentApp.tsx` with IDs retrieved from your authentication layer (JWT/Sessions).
 
+### 📎 Simple File Sharing (Base64)
+To maintain architectural simplicity, the chat system is designed to support file attachments (PDF, XLSX, Images, Media) via **Base64 encoding** rather than external blob storage:
+- **Encoding**: Frontend converts files to Base64 strings using `FileReader`.
+- **SQL Storage**: Use a `LONGTEXT` or `BLOB` column for the `attachmentData` field in your Messages table.
+- **Constraints**: Enforce a **5MB file size limit** on the frontend to protect database performance and avoid large string processing overhead.
+
 ---
 *Built for speed, privacy, and seamless coordination.*

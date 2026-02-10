@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Send, Search, Paperclip, Smile, MessageSquare, Trash2, Phone, Video } from 'lucide-react';
+import { Send, Search, Paperclip, Smile, MessageSquare, Trash2, Phone, Video, FileText, Download, X } from 'lucide-react';
 import {
   Message,
   subscribeToSelectedRecipient,
@@ -20,11 +20,13 @@ import {
 } from '../../utils/globalState';
 import { MOCK_PARTNERS } from '../../data';
 import EmojiPicker from 'emoji-picker-react';
+import { fileToBase64, formatFileSize } from '../../utils/fileUtils';
+import { Attachment } from '../../types';
 
 interface StudentMessagesPageProps {
   currentStudentId: string;
   allMessages: Message[];
-  onSendMessage: (text: string, recipientId: string, recipientType: 'coordinator' | 'partner') => void;
+  onSendMessage: (text: string, recipientId: string, recipientType: 'coordinator' | 'partner', attachment?: Attachment) => void;
   onDeleteMessage: (messageId: number) => void;
   onTyping: (isTyping: boolean, recipientId: string) => void;
 }
@@ -40,6 +42,9 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
   const [globalPartners, setGlobalPartners] = useState<Partner[]>(getGlobalPartners());
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // State for requests to dynamically find assigned partner
   const [localRequests, setLocalRequests] = useState(getGlobalRequests());
@@ -206,11 +211,33 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
     }
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageInput.trim() || !selectedRecipientId || !selectedRecipientType) return;
-    onSendMessage(messageInput, selectedRecipientId, selectedRecipientType);
+    if ((!messageInput.trim() && !selectedFile) || !selectedRecipientId || !selectedRecipientType) return;
+
+    let attachment: Attachment | undefined;
+    if (selectedFile) {
+      setIsUploading(true);
+      try {
+        const base64 = await fileToBase64(selectedFile);
+        attachment = {
+          url: base64,
+          fileName: selectedFile.name,
+          fileType: selectedFile.type,
+          fileSize: selectedFile.size
+        };
+      } catch (error) {
+        console.error("File conversion failed", error);
+        alert("Failed to process file.");
+        setIsUploading(false);
+        return;
+      }
+    }
+
+    onSendMessage(messageInput, selectedRecipientId, selectedRecipientType, attachment);
     setMessageInput('');
+    setSelectedFile(null);
+    setIsUploading(false);
     onTyping(false, selectedRecipientId); // Stop typing immediately on send
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
   };
@@ -244,8 +271,19 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
     setShowEmojiPicker(false);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert("File size exceeds 5MB limit.");
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
   const handleShareFile = () => {
-    alert('File upload is disabled.');
+    fileInputRef.current?.click();
   };
 
   const handleConversationClick = (convId: string, convType: 'coordinator' | 'partner') => {
@@ -385,7 +423,30 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
                       ? 'bg-blue-600 text-white rounded-br-none'
                       : 'bg-gray-700 text-white border border-gray-600 rounded-bl-none'
                       }`}>
-                      <p>{msg.text}</p>
+                      {msg.text && <p className="mb-2 whitespace-pre-wrap">{msg.text}</p>}
+
+                      {msg.attachment && (
+                        <div className={`mt-2 p-3 rounded-xl border ${isMe ? 'bg-blue-700 border-blue-500' : 'bg-gray-800 border-gray-600'}`}>
+                          <div className="flex items-center gap-3">
+                            <div className={`p-2 rounded-lg ${isMe ? 'bg-blue-500' : 'bg-gray-700'}`}>
+                              <FileText size={20} className="text-white" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-bold truncate text-white">{msg.attachment.fileName}</p>
+                              <p className="text-[10px] opacity-70 text-gray-300">{formatFileSize(msg.attachment.fileSize)}</p>
+                            </div>
+                            <a
+                              href={msg.attachment.url}
+                              download={msg.attachment.fileName}
+                              className={`p-2 rounded-full transition-colors ${isMe ? 'hover:bg-blue-500 text-white' : 'hover:bg-gray-700 text-blue-400'}`}
+                              title="Download file"
+                            >
+                              <Download size={16} />
+                            </a>
+                          </div>
+                        </div>
+                      )}
+
                       <span className={`text-[10px] mt-1 block opacity-70 ${isMe ? 'text-blue-100' : 'text-gray-300'}`}>
                         {msg.time}
                       </span>
@@ -416,15 +477,42 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
             </div>
 
             <div className="p-4 bg-white border-t border-gray-200 relative">
+              {selectedFile && (
+                <div className="absolute bottom-full left-4 mb-2 p-2 bg-blue-50 rounded-lg border border-blue-100 flex items-center gap-3 shadow-lg animate-in slide-in-from-bottom-2">
+                  <div className="p-2 bg-blue-600 rounded-lg">
+                    <FileText size={16} className="text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-blue-900 truncate max-w-[150px]">{selectedFile.name}</p>
+                    <p className="text-[10px] text-blue-600 font-medium">{formatFileSize(selectedFile.size)}</p>
+                  </div>
+                  <button
+                    onClick={() => setSelectedFile(null)}
+                    className="p-1 hover:bg-blue-100 rounded-full text-blue-400 hover:text-blue-600 transition-colors"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
               <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-                <button type="button" onClick={handleShareFile} className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+                <button
+                  type="button"
+                  onClick={handleShareFile}
+                  className={`p-2 transition-colors ${selectedFile ? 'text-blue-600 bg-blue-50 rounded-full' : 'text-gray-400 hover:text-gray-600'}`}
+                >
                   <Paperclip className="w-5 h-5" />
                 </button>
                 <input
                   type="text"
                   value={messageInput}
                   onChange={handleInputChange}
-                  placeholder="Type your message..."
+                  placeholder={selectedFile ? "Add a caption..." : "Type your message..."}
                   className="flex-1 py-2.5 px-4 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:bg-white transition-all"
                 />
                 <button type="button" onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
@@ -432,10 +520,10 @@ export const StudentMessagesPage: React.FC<StudentMessagesPageProps> = ({ curren
                 </button>
                 <button
                   type="submit"
-                  className="p-2.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-sm transition-transform active:scale-95 disabled:opacity-50"
-                  disabled={!messageInput.trim()}
+                  className="p-2.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-sm transition-transform active:scale-95 disabled:opacity-50 flex items-center justify-center min-w-[40px]"
+                  disabled={isUploading || (!messageInput.trim() && !selectedFile)}
                 >
-                  <Send className="w-4 h-4" />
+                  {isUploading ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
                 </button>
               </form>
               {showEmojiPicker && (

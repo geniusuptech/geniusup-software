@@ -17,6 +17,25 @@ export interface GeniusNotification {
   userId?: string;
 }
 
+export interface Attachment {
+  url: string;        // Base64 string for this simple implementation
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+}
+
+export interface Message {
+  id: number;
+  sender: 'student' | 'partner' | 'coordinator';
+  text?: string;
+  time: string;
+  studentId?: string;
+  partnerId?: string;
+  coordinatorId?: string;
+  isRead?: boolean;
+  attachment?: Attachment;
+}
+
 // Domain: Support Logs (For Partner Dashboard reporting)
 // Domain: Support Logs (Consolidated Version)
 // SupportLog definition moved to bottom of file

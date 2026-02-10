@@ -1,19 +1,7 @@
-import { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status } from '../types';
-export type { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status };
+import { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status, Message, Attachment } from '../types';
+export type { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status, Message, Attachment };
 import { MOCK_LOGS, MOCK_REQUESTS, MOCK_STUDENTS, MOCK_PARTNERS, MOCK_PARTNER_RATE_SETTINGS } from '../data';
 
-// --- Message Type (Assuming similar structure to local messages in PartnerApp) ---
-// --- Message Type (Assuming similar structure to local messages in PartnerApp) ---
-export interface Message {
-  id: number;
-  sender: 'student' | 'partner' | 'coordinator';
-  text: string;
-  time: string;
-  studentId?: string;
-  partnerId?: string;
-  coordinatorId?: string;
-  isRead?: boolean;
-}
 
 // Define type for selected recipient state
 export interface SelectedRecipientState {

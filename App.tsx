@@ -27,7 +27,8 @@ import {
   getGlobalPartners, subscribeToPartners, updateGlobalPartners, Partner,
   initializeGlobalStateForCoordinator, clearGlobalState, subscribeToMessages, updateGlobalMessages, getGlobalMessages, Message,
   SelectedRecipientState, updateGlobalSelectedRecipient, subscribeToSelectedRecipient, updateGlobalTyping,
-  updateGlobalCoordinatorStatus, addNotification, subscribeToNotifications, getGlobalNotifications, markNotificationsByLinkRead
+  updateGlobalCoordinatorStatus, addNotification, subscribeToNotifications, getGlobalNotifications, markNotificationsByLinkRead,
+  Attachment
 } from './utils/globalState';
 import { SyncEnvelope } from './types'; // Import SyncEnvelope
 
@@ -135,9 +136,10 @@ function App() {
         sender: (envelope.senderRole || 'student') as any,
         text: envelope.data.text,
         time: envelope.data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        studentId: envelope.data.studentId || (envelope.targetId?.startsWith('s') ? envelope.targetId : (envelope.senderId?.startsWith('s') ? envelope.senderId : undefined)),
-        partnerId: envelope.data.partnerId || (envelope.targetId?.startsWith('p') ? envelope.targetId : (envelope.senderId?.startsWith('p') ? envelope.senderId : undefined)),
-        coordinatorId: envelope.data.coordinatorId || (envelope.targetId?.startsWith('admin') ? envelope.targetId : (envelope.senderId?.startsWith('admin') ? envelope.senderId : undefined)),
+        studentId: envelope.data.studentId || (envelope.senderRole === 'student' ? envelope.from : (envelope.targetId?.startsWith('s') ? envelope.targetId : undefined)),
+        partnerId: envelope.data.partnerId || (envelope.senderRole === 'partner' ? envelope.from : (envelope.targetId?.startsWith('p') ? envelope.targetId : undefined)),
+        coordinatorId: envelope.data.coordinatorId || (envelope.senderRole === 'coordinator' ? envelope.from : (envelope.targetId?.startsWith('admin') ? envelope.targetId : undefined)),
+        attachment: envelope.data.attachment
       };
 
       if (!incomingMessage.studentId && envelope.targetId?.startsWith('s')) incomingMessage.studentId = envelope.targetId;
@@ -194,8 +196,8 @@ function App() {
     sendDirect('PRIVATE_ASSIGNMENT', studentData, partnerId);
   };
 
-  const handleSendMessage = (text: string, recipientId: string, recipientType: 'student' | 'partner' | 'coordinator') => {
-    if (!recipientId || !text.trim()) return;
+  const handleSendMessage = (text: string, recipientId: string, recipientType: 'student' | 'partner' | 'coordinator', attachment?: Attachment) => {
+    if (!recipientId || (!text.trim() && !attachment)) return;
     const messageData = {
       id: Date.now(),
       sender: 'coordinator' as 'coordinator' | 'partner' | 'student',
@@ -204,6 +206,7 @@ function App() {
       studentId: recipientType === 'student' ? recipientId : undefined,
       partnerId: recipientType === 'partner' ? recipientId : undefined,
       coordinatorId: recipientType === 'coordinator' ? recipientId : 'admin-1', // Assuming coordinator can message self or specific coord
+      attachment
     };
 
     if (recipientType === 'student' || recipientType === 'partner') {

@@ -19,7 +19,7 @@ import {
   getGlobalPartners, updateGlobalTyping, initializeGlobalStateForStudent, updateGlobalRequests, updateGlobalPartners,
   getGlobalCoordinatorStatus, updateGlobalCoordinatorStatus, subscribeToCoordinatorStatus,
   updateGlobalStudentStatus, getGlobalStudentStatus, subscribeToStudentStatus,
-  addNotification, markMessageRead
+  addNotification, markMessageRead, Attachment
 } from '../utils/globalState';
 
 export const StudentApp: React.FC = () => {
@@ -104,10 +104,11 @@ export const StudentApp: React.FC = () => {
           sender: (envelope.senderRole || 'partner') as any,
           text: envelope.data.text,
           time: envelope.data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          studentId: envelope.data.studentId || (envelope.targetId?.startsWith('s') ? envelope.targetId : (envelope.senderId?.startsWith('s') ? envelope.senderId : undefined)),
-          coordinatorId: envelope.data.coordinatorId || (envelope.senderRole === 'coordinator' ? envelope.from : undefined),
-          partnerId: envelope.data.partnerId || (envelope.senderRole === 'partner' ? envelope.from : undefined),
-          isRead: false
+          studentId: envelope.data.studentId || (envelope.senderRole === 'student' ? envelope.from : (envelope.targetId?.startsWith('s') ? envelope.targetId : currentStudent?.id)),
+          coordinatorId: envelope.data.coordinatorId || (envelope.senderRole === 'coordinator' ? envelope.from : (envelope.targetId?.startsWith('admin') ? envelope.targetId : undefined)),
+          partnerId: envelope.data.partnerId || (envelope.senderRole === 'partner' ? envelope.from : (envelope.targetId?.startsWith('p') ? envelope.targetId : undefined)),
+          isRead: false,
+          attachment: envelope.data.attachment
         };
 
         // Deduplicate
@@ -207,8 +208,8 @@ export const StudentApp: React.FC = () => {
     setCurrentPage(page);
   };
 
-  const handleSendMessage = (text: string, recipientId: string, recipientType: 'partner' | 'coordinator') => {
-    if (!currentStudent || !recipientId || !text.trim()) return;
+  const handleSendMessage = (text: string, recipientId: string, recipientType: 'partner' | 'coordinator', attachment?: Attachment) => {
+    if (!currentStudent || !recipientId || (!text.trim() && !attachment)) return;
 
     const messageData: Message = {
       id: Date.now(), // Generate a unique ID for the message
@@ -218,6 +219,7 @@ export const StudentApp: React.FC = () => {
       studentId: currentStudent.id,
       coordinatorId: recipientType === 'coordinator' ? recipientId : undefined,
       partnerId: recipientType === 'partner' ? recipientId : undefined,
+      attachment
     };
 
     sendDirect('DIRECT_CHAT', messageData, recipientId);

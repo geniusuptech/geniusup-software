@@ -60,7 +60,8 @@ import {
   addNotification,
   Message,
   SelectedRecipientState,
-  subscribeToSelectedRecipient
+  subscribeToSelectedRecipient,
+  Attachment
 } from '../utils/globalState';
 import { useSync } from '@/useSync';
 import { NotificationPanel } from '../components/common/NotificationPanel';
@@ -157,14 +158,16 @@ export function PartnerApp() {
         sender: (envelope.senderRole || 'student') as any,
         text: envelope.data.text,
         time: envelope.data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        studentId: envelope.data.studentId || (envelope.senderRole === 'student' ? envelope.from : (envelope.targetId === 'student' ? envelope.targetId : undefined)),
-        partnerId: envelope.data.partnerId || (envelope.targetId?.startsWith('p') ? envelope.targetId : (envelope.senderId?.startsWith('p') ? envelope.senderId : undefined)),
+        studentId: envelope.data.studentId || (envelope.senderRole === 'student' ? envelope.from : (envelope.targetId?.startsWith('s') ? envelope.targetId : undefined)),
+        partnerId: envelope.data.partnerId || (envelope.senderRole === 'partner' ? envelope.from : (envelope.targetId?.startsWith('p') ? envelope.targetId : currentUser?.id)),
         coordinatorId: envelope.data.coordinatorId || (envelope.senderRole === 'coordinator' ? envelope.from : undefined),
-        isRead: false
+        isRead: false,
+        attachment: envelope.data.attachment
       };
 
-      // Ensure studentId is fallback correctly if missing
+      // Fallbacks for ID extraction from metadata if missing in data
       if (!incomingMessage.studentId && envelope.senderRole === 'student') incomingMessage.studentId = envelope.from;
+      if (!incomingMessage.partnerId && envelope.senderRole === 'partner') incomingMessage.partnerId = envelope.from;
 
       // Deduplicate
       const currentMessages = getGlobalMessages();
@@ -175,101 +178,15 @@ export function PartnerApp() {
         const myPartnerId = currentUser?.id;
         const targetPartnerId = incomingMessage.partnerId;
 
-        if (myPartnerId && targetPartnerId && targetPartnerId === myPartnerId && envelope.senderRole !== 'partner') {
+        // Partner should NOT be notified of Coordinator-Student chats where they aren't involved
+        const isCoordinatorStudentChat = incomingMessage.coordinatorId && incomingMessage.studentId && !incomingMessage.partnerId;
+        const isPartnerInvolved = targetPartnerId === myPartnerId;
+
+        if (!isCoordinatorStudentChat && isPartnerInvolved && envelope.senderRole !== 'partner') {
           addNotification({
             type: 'message',
             title: 'New Message',
             message: `New message from ${envelope.senderRole || 'Student'}`,
-            link: '/messages',
-            targetRole: 'partner'
-          });
-        }
-      }
-    }
-
-    if (envelope.type === 'UPDATE_REQUESTS') {
-      const oldRequests = getGlobalRequests();
-      const newRequests: SupportRequest[] = envelope.data;
-      updateGlobalRequests(newRequests);
-
-      // Check for relevant assignments/updates for THIS partner
-      if (currentUser?.name) {
-        const myOldRequests = oldRequests.filter(r => r.assignedPartnerName === currentUser.name);
-        const myNewRequests = newRequests.filter(r => r.assignedPartnerName === currentUser.name);
-
-        // 1. New Assignment
-        const newAssignment = myNewRequests.find(nr => !myOldRequests.some(or => or.id === nr.id));
-        if (newAssignment) {
-          addNotification({
-            type: 'request',
-            title: 'New Assignment',
-            message: `You have been assigned to ${newAssignment.user.name}`,
-            link: '/assignments',
-            targetRole: 'partner'
-          });
-        }
-
-        // 2. Status Update on existing assignment
-        const updatedAssignment = myNewRequests.find(nr => {
-          const old = myOldRequests.find(or => or.id === nr.id);
-          return old && old.status !== nr.status;
-        });
-
-        if (updatedAssignment) {
-          addNotification({
-            type: 'request',
-            title: 'Assignment Update',
-            message: `Request for ${updatedAssignment.user.name} is now ${updatedAssignment.status}`,
-            link: '/assignments',
-            targetRole: 'partner'
-          });
-        }
-      }
-    }
-    if (envelope.type === 'COORDINATOR_STATUS') {
-      updateGlobalCoordinatorStatus(envelope.data);
-      addNotification({
-        type: 'status',
-        title: 'Coordinator Status Update',
-        message: `Student coordinator is now ${envelope.data.status}`,
-        link: '/messages',
-        targetRole: 'partner'
-      });
-    }
-    if (envelope.type === 'STUDENT_STATUS') {
-      updateGlobalStudentStatus(envelope.data);
-      addNotification({
-        type: 'status',
-        title: 'Student Status Update',
-        message: `A student is now ${envelope.data.status}`,
-        link: '/messages',
-        targetRole: 'partner'
-      });
-    }
-    if (envelope.type === 'DIRECT_CHAT') {
-      const incomingMessage: Message = {
-        id: envelope.data.id || Date.now(),
-        sender: (envelope.senderRole || 'student') as any,
-        text: envelope.data.text,
-        time: envelope.data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        studentId: envelope.data.studentId,
-        partnerId: currentUser?.id,
-        coordinatorId: envelope.data.coordinatorId,
-      };
-
-      const currentMessages = getGlobalMessages();
-      if (!currentMessages.some(m => m.id === incomingMessage.id)) {
-        updateGlobalMessages([...currentMessages, incomingMessage]);
-
-        // Privacy Rule: Partner should NOT be notified of Coordinator-Student chats
-        const isCoordinatorStudentChat = incomingMessage.coordinatorId && incomingMessage.studentId && !incomingMessage.partnerId;
-        const isPartnerInvolved = incomingMessage.partnerId === currentUser?.id;
-
-        if (!isCoordinatorStudentChat && isPartnerInvolved) {
-          addNotification({
-            type: 'message',
-            title: 'New Message',
-            message: `New message from ${envelope.senderRole || 'user'}`,
             link: '/messages',
             targetRole: 'partner'
           });
@@ -285,14 +202,15 @@ export function PartnerApp() {
   };
 
   // --- HANDLERS ---
-  const handleSendMessage = (text: string, recipientId: string, recipientType: 'coordinator' | 'partner' | 'student') => {
-    if (!currentUser) return;
+  const handleSendMessage = (text: string, recipientId: string, recipientType: 'coordinator' | 'partner' | 'student', attachment?: Attachment) => {
+    if (!currentUser || (!text.trim() && !attachment)) return;
     const messageData: any = {
       id: Date.now(),
       sender: 'partner' as const,
       text,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       partnerId: currentUser.id,
+      attachment
     };
 
     if (recipientType === 'student') {
