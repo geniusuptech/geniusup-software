@@ -1,0 +1,6 @@
+name = "geniusup-dashboard"
+compatibility_date = "2026-02-11"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
