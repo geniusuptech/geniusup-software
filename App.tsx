@@ -387,6 +387,11 @@ function App() {
             activePage={activePage}
             onNavigate={(page: PageID) => setActivePage(page)}
             navigateToMessages={navigateToMessages} // New prop
+            onLogout={() => {
+              setActivePage('login');
+              setShowDashboardSelector(true);
+              setDashboardType('coordinator');
+            }}
             badges={{
               messages: unreadMessagesCount,
               support: activePage === 'support' ? 0 : globalRequestsState.filter(r => r.status === 'Open' || r.status === 'Pending').length,

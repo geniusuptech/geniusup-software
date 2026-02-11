@@ -11,7 +11,8 @@ import {
   Download,
   CreditCard,
   Pencil,
-  X as CloseIcon
+  X as CloseIcon,
+  Trash2
 } from 'lucide-react';
 import { Partner, SupportLog } from '../../types';
 import { getGlobalLogs, subscribeToLogs, updateGlobalLogs, addNotification } from '../../utils/globalState';
@@ -29,6 +30,7 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [itemsPerPage, setItemsPerPage] = React.useState(10);
   const [renamingInvoice, setRenamingInvoice] = React.useState<{ id: string, currentName: string } | null>(null);
+  const [selectedInvoices, setSelectedInvoices] = React.useState<string[]>([]);
 
   React.useEffect(() => {
     const unsubscribe = subscribeToLogs((updatedLogs) => setLocalLogs(updatedLogs));
@@ -135,6 +137,39 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
     setRenamingInvoice(null);
   };
 
+  const handleDeleteInvoices = (ids: string[]) => {
+    if (!window.confirm(`Are you sure you want to permanently delete ${ids.length} invoice(s) and ALL associated session logs? This cannot be undone.`)) {
+      return;
+    }
+
+    // Permanent deletion of logs belonging to these invoices
+    const updatedLogs = localLogs.filter(log => !log.invoiceId || !ids.includes(log.invoiceId));
+    updateGlobalLogs(updatedLogs);
+    setSelectedInvoices([]);
+
+    addNotification({
+      type: 'system',
+      title: 'Invoice Deleted',
+      message: `${partner.name} has permanently deleted invoice(s): ${ids.join(', ')} and all associated logs.`,
+      link: '/financials',
+      targetRole: 'coordinator'
+    });
+  };
+
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      setSelectedInvoices(paginatedHistoryInvoices.map(inv => inv.id));
+    } else {
+      setSelectedInvoices([]);
+    }
+  };
+
+  const handleSelectInvoice = (id: string) => {
+    setSelectedInvoices(prev =>
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
   return (
     <div className="space-y-8 animate-fade-in max-w-5xl mx-auto pb-20">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -196,22 +231,44 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
             {allHistoryInvoices.length > 0 ? (
               <>
                 <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                  <p className="text-sm font-bold text-gray-600">
-                    Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, allHistoryInvoices.length)} of {allHistoryInvoices.length} invoices
-                  </p>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => {
-                      setSortBy(e.target.value as any);
-                      setCurrentPage(1);
-                    }}
-                    className="px-4 py-2 rounded-xl border border-gray-100 bg-white text-sm font-bold text-gray-700 cursor-pointer"
-                  >
-                    <option value="date-new">Newest First</option>
-                    <option value="date-old">Oldest First</option>
-                    <option value="amount-high">Highest Amount</option>
-                    <option value="amount-low">Lowest Amount</option>
-                  </select>
+                  <div className="flex items-center gap-4">
+                    <p className="text-sm font-bold text-gray-600">
+                      Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, allHistoryInvoices.length)} of {allHistoryInvoices.length} invoices
+                    </p>
+                    {selectedInvoices.length > 0 && (
+                      <button
+                        onClick={() => handleDeleteInvoices(selectedInvoices)}
+                        className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-100 hover:bg-red-100 transition-all shadow-sm animate-fade-in"
+                      >
+                        <Trash2 size={14} />
+                        Delete Selected ({selectedInvoices.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 mr-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedInvoices.length === paginatedHistoryInvoices.length && paginatedHistoryInvoices.length > 0}
+                        onChange={handleSelectAll}
+                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select All Page</span>
+                    </div>
+                    <select
+                      value={sortBy}
+                      onChange={(e) => {
+                        setSortBy(e.target.value as any);
+                        setCurrentPage(1);
+                      }}
+                      className="px-4 py-2 rounded-xl border border-gray-100 bg-white text-sm font-bold text-gray-700 cursor-pointer"
+                    >
+                      <option value="date-new">Newest First</option>
+                      <option value="date-old">Oldest First</option>
+                      <option value="amount-high">Highest Amount</option>
+                      <option value="amount-low">Lowest Amount</option>
+                    </select>
+                  </div>
                 </div>
                 <table className="w-full text-left text-sm">
                   <thead className="bg-gray-50 font-black uppercase text-gray-400 tracking-tighter border-b border-gray-100">
@@ -226,7 +283,17 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
                   <tbody className="divide-y divide-gray-50 font-bold text-gray-600">
                     {paginatedHistoryInvoices.map(inv => (
                       <tr key={inv.id} className="group hover:bg-gray-50 transition-colors">
-                        <td className="px-8 py-6 font-black text-gray-900 uppercase">{inv.id}</td>
+                        <td className="px-8 py-6">
+                          <div className="flex items-center gap-4">
+                            <input
+                              type="checkbox"
+                              checked={selectedInvoices.includes(inv.id)}
+                              onChange={() => handleSelectInvoice(inv.id)}
+                              className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition-all hover:scale-110"
+                            />
+                            <span className="font-black text-gray-900 uppercase">{inv.id}</span>
+                          </div>
+                        </td>
                         <td className="px-8 py-6 text-gray-500 font-bold">{inv.date}</td>
                         <td className="px-8 py-6">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border
@@ -238,13 +305,22 @@ export const Reports: React.FC<ReportsProps> = ({ partner }) => {
                         </td>
                         <td className="px-8 py-6 text-right font-black text-gray-900 text-lg">R{inv.total.toLocaleString()}</td>
                         <td className="px-4 py-6">
-                          <button
-                            onClick={() => setRenamingInvoice({ id: inv.id, currentName: inv.id })}
-                            className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"
-                            title="Rename Invoice"
-                          >
-                            <Pencil size={18} />
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => setRenamingInvoice({ id: inv.id, currentName: inv.id })}
+                              className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"
+                              title="Rename Invoice"
+                            >
+                              <Pencil size={18} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteInvoices([inv.id])}
+                              className="p-2 text-red-300 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"
+                              title="Delete Invoice"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

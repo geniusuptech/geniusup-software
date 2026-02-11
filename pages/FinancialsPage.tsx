@@ -11,7 +11,8 @@ import {
     MessageSquare,
     AlertTriangle,
     ChevronDown,
-    LucideIcon
+    LucideIcon,
+    Trash2
 } from 'lucide-react';
 import { SupportLog } from '../types';
 import { getGlobalLogs, updateGlobalLogs, subscribeToLogs, addNotification } from '../utils/globalState';
@@ -42,6 +43,7 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [dateFilter, setDateFilter] = useState<'all' | 'week' | 'month'>('all');
+    const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
 
     useEffect(() => {
         const unsubscribe = subscribeToLogs(updatedLogs => setLogs(updatedLogs));
@@ -157,6 +159,42 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
         }
     };
 
+    const handleDeleteInvoices = (ids: string[]) => {
+        if (!window.confirm(`Are you sure you want to permanently delete ${ids.length} invoice(s) and ALL associated session logs? This cannot be undone.`)) {
+            return;
+        }
+
+        // Filter out ANY logs that belong to these invoices
+        const updatedLogs = logs.filter(log => !log.invoiceId || !ids.includes(log.invoiceId));
+        updateGlobalLogs(updatedLogs);
+        setSelectedInvoices([]);
+
+        // Notify partners if possible (optional but good practice)
+        ids.forEach(id => {
+            addNotification({
+                type: 'system',
+                title: 'Invoice Deleted',
+                message: `Invoice ${id} and its associated logs have been permanently removed by the coordinator.`,
+                link: '/reports',
+                targetRole: 'partner'
+            });
+        });
+    };
+
+    const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.checked) {
+            setSelectedInvoices(paginatedInvoices.map(inv => inv.id));
+        } else {
+            setSelectedInvoices([]);
+        }
+    };
+
+    const handleSelectInvoice = (id: string) => {
+        setSelectedInvoices(prev =>
+            prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+        );
+    };
+
     const handleExportInvoice = (invoiceId: string) => {
         const invoice = allInvoices.find((inv: Invoice) => inv.id === invoiceId);
         if (!invoice) return;
@@ -245,17 +283,41 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
                 <StatCard label="Total Invoiced" value={`R${allInvoices.reduce((a, b) => a + b.total, 0).toLocaleString()}`} icon={FileText} color="blue" />
             </div>
 
-            <div className="flex border-b border-gray-100 gap-8">
-                {['Submitted', 'Paid', 'Rejected', 'All'].map((s: any) => (
-                    <button
-                        key={s}
-                        onClick={() => setFilterStatus(s)}
-                        className={`pb-4 text-xs font-black uppercase tracking-widest transition-all border-b-2 
+            <div className="flex border-b border-gray-100 gap-8 justify-between items-center">
+                <div className="flex gap-8">
+                    {['Submitted', 'Paid', 'Rejected', 'All'].map((s: any) => (
+                        <button
+                            key={s}
+                            onClick={() => setFilterStatus(s)}
+                            className={`pb-4 text-xs font-black uppercase tracking-widest transition-all border-b-2 
                         ${filterStatus === s ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
-                    >
-                        {s === 'Submitted' ? 'Pending' : s}
-                    </button>
-                ))}
+                        >
+                            {s === 'Submitted' ? 'Pending' : s}
+                        </button>
+                    ))}
+                </div>
+
+                {selectedInvoices.length > 0 && (
+                    <div className="pb-4 animate-fade-in">
+                        <button
+                            onClick={() => handleDeleteInvoices(selectedInvoices)}
+                            className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-100 hover:bg-red-100 transition-all shadow-sm"
+                        >
+                            <Trash2 size={14} />
+                            Delete Selected ({selectedInvoices.length})
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            <div className="flex items-center gap-2 px-4">
+                <input
+                    type="checkbox"
+                    checked={selectedInvoices.length === paginatedInvoices.length && paginatedInvoices.length > 0}
+                    onChange={handleSelectAll}
+                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select All Invoices on Page</span>
             </div>
 
             <div className="space-y-4">
@@ -272,6 +334,14 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
                             >
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                                     <div className="flex items-center gap-4">
+                                        <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedInvoices.includes(inv.id)}
+                                                onChange={() => handleSelectInvoice(inv.id)}
+                                                className="w-5 h-5 rounded-lg border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition-all hover:scale-110"
+                                            />
+                                        </div>
                                         <div className={`w-14 h-14 rounded-2xl flex items-center justify-center 
                                             ${inv.status === 'Paid' ? 'bg-green-50 text-green-600' : inv.status === 'Rejected' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
                                             <FileText size={28} />
@@ -316,6 +386,13 @@ export const FinancialsPage: React.FC<CoordinatorFinancialsPageProps> = ({ navig
                                                 title="Message Partner"
                                             >
                                                 <MessageSquare size={20} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteInvoices([inv.id])}
+                                                className="p-3 rounded-xl border border-red-50 text-red-400 hover:bg-red-50 hover:text-red-600 transition-all opacity-0 group-hover:opacity-100"
+                                                title="Delete Invoice"
+                                            >
+                                                <Trash2 size={20} />
                                             </button>
                                             {inv.status === 'Submitted' && (
                                                 <>

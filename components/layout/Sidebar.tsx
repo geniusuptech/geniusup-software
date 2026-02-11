@@ -6,7 +6,8 @@ import {
   GraduationCap,
   FileBarChart,
   Settings,
-  MessageSquare // Added MessageSquare
+  MessageSquare, // Added MessageSquare
+  LogOut
 } from 'lucide-react';
 
 // 1. Unified Page Type to match App.tsx
@@ -16,10 +17,11 @@ interface SidebarProps {
   activePage: PageID;
   onNavigate: (page: PageID) => void;
   navigateToMessages: (recipientId: string, recipientType: 'student' | 'partner') => void;
+  onLogout?: () => void;
   badges?: Record<string, number>; // Added badges prop
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, navigateToMessages, badges = {} }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, navigateToMessages, onLogout, badges = {} }) => {
   // 2. Define all navigation items
   const navItems = [
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
@@ -86,6 +88,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, onNavigate, naviga
         })}
       </nav>
 
+      {/* Sign Out Button at bottom */}
+      <div className="p-4 border-t border-gray-100">
+        <button
+          onClick={onLogout}
+          className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-black text-red-400 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all uppercase tracking-widest"
+        >
+          <LogOut size={20} />
+          <span>Sign Out</span>
+        </button>
+      </div>
     </div>
   );
 };
