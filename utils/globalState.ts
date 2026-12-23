@@ -456,7 +456,7 @@ export function buildStudentPerformance(
   submissions: SubmissionWithStudent[],
 ): StudentPerformance {
   const studentSubs = submissions.filter((s) => s.student_id === studentId);
-  const ordered = studentSubs.toSorted((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
+  const ordered = studentSubs.slice().sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
   const latest = ordered[0] ?? null;
 
   const subjects: SubjectMark[] = [];

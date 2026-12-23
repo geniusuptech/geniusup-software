@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, CheckCircle2, Clock, TrendingUp, Star } from 'lucide-react';
-import type { StudentPerformance, StudentWithCoordinator, SubmissionWithStudent } from '../types';
+import type { StudentPerformance } from '../utils/globalState';
+import type { StudentWithCoordinator } from '../types';
 
 function msToTime(iso: string): string {
   const d = new Date(iso);

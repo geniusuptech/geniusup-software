@@ -63,13 +63,60 @@ Multi-tenant React dashboard with Supabase auth, RLS-scoped data, role-gated org
 - Removed old mock partner/student dashboards and legacy components/pages that did not fit the passwordless/role model.
 - Build passes: `npm run build` exit 0.
 
-### Still needs finishing
-
 - CoordinatorsPage action wiring to Supabase + `manage-coordinators` Edge Function (create / reset password / disable + reassign).
 - OrganizationsPage org CSV importer backed by `bulk-onboard-orgs` (Copy + WhatsApp credential output).
-- Optional browser visual check of login and role dashboards.
-- Deploy pipeline details for Supabase + Vite host.
-- Optional tests around auth, role gating, and CSV import.
+- Vitest coverage for CSV parsing, role-gated student scoping, and mark aggregation (`npm test`).
+- Typecheck clean: `npx tsc --noEmit` exit 0; build passes: `npm run build` exit 0.
+
+### Still needs finishing
+
+- Optional browser visual check of login and role dashboards against a live Supabase project.
+
+## Deployment
+
+### Supabase backend
+
+1. Apply the schema migration to the target project:
+
+   ```bash
+   supabase link --project-ref <project-ref>
+   supabase db push
+   ```
+
+   The migration creates all tenant tables, RLS policies, helper functions, and the public `org-logos` storage bucket.
+
+2. Deploy the Edge Functions:
+
+   ```bash
+   supabase functions deploy bulk-onboard-orgs
+   supabase functions deploy manage-coordinators
+   supabase functions deploy submit-student-marks
+   supabase functions deploy send-submission-reminders
+   ```
+
+   `verify_jwt` settings live in `supabase/config.toml` (`submit-student-marks` and `send-submission-reminders` are public/token-authenticated; the other two require a user JWT).
+
+3. Set function secrets:
+
+   ```bash
+   supabase secrets set RESEND_API_KEY=... REMINDER_FROM_EMAIL=... CRON_SECRET=... APP_URL=https://<your-app-domain>
+   ```
+
+   `APP_URL` is used to build student submission links and login URLs returned to the client.
+
+### Vite frontend
+
+The app is a static SPA — any host that serves `dist/` with an SPA fallback works.
+
+- **Netlify**: `netlify.toml` is included (build `npm ci && npm run build`, publish `dist`, `/* -> /index.html` rewrite).
+- **Cloudflare Pages**: `wrangler.toml` is included (`[assets] directory = "./dist"`).
+
+Set the environment variables in the host's dashboard before building:
+
+- `VITE_SUPABASE_URL` — project URL
+- `VITE_SUPABASE_ANON_KEY` — publishable/anon key
+
+`public/_redirects` provides the SPA fallback for hosts that read it (Netlify/Cloudflare Pages auto-detect it).
 
 ## Environment notes
 

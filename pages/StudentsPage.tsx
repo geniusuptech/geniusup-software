@@ -21,6 +21,7 @@ import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { useAuth } from '../services/authService';
 import {
+  buildStudentPerformance,
   bulkCreateStudents,
   createStudent,
   deleteStudent,
@@ -775,7 +776,7 @@ export const StudentsPage: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        {filteredStudents.length === 0 ? (
+        {displayedStudents.length === 0 ? (
           <div className="px-6 py-16 text-center text-gray-400 text-sm font-medium">
             {students.length === 0
               ? isOrgAdmin
@@ -797,7 +798,7 @@ export const StudentsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.map((student) => {
+                {displayedStudents.map((student) => {
                   const latest = latestByStudent.get(student.id);
                   const name = fullName(student);
                   const coordinator = student.coordinator;
