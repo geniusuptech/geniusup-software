@@ -1,0 +1,13 @@
+project_id = "zzqpzvpdslzfsbfdthhm"
+
+[functions.submit-student-marks]
+verify_jwt = false
+
+[functions.send-submission-reminders]
+verify_jwt = false
+
+[functions.bulk-onboard-orgs]
+verify_jwt = true
+
+[functions.manage-coordinators]
+verify_jwt = true

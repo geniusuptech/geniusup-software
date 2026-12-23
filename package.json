@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
+    "@supabase/supabase-js": "^2.121.0",
     "emoji-picker-react": "^4.17.3",
     "framer-motion": "^12.25.0",
     "jspdf": "^4.0.0",

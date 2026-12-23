@@ -5,15 +5,16 @@ yarn.lock
 pnpm-lock.yaml
 
 # Production Builds
+# Keep the existing production build snapshot tracked as project state.
+# Rebuild intentionally with `npm run build` when the shipped snapshot changes.
 dist/
-build/
-.output/
 
 # Logs & Debugging
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+pw-install.log
 
 # Environment & Secrets
 .env

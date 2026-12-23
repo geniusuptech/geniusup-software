@@ -1,361 +1,525 @@
-import { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status, Message, Attachment } from '../types';
-export type { SupportLog, SupportRequest, Student, Partner, PartnerRateSettings, GeniusNotification, Status, Message, Attachment };
-import { MOCK_LOGS, MOCK_REQUESTS, MOCK_STUDENTS, MOCK_PARTNERS, MOCK_PARTNER_RATE_SETTINGS } from '../data';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { supabase } from '../services/supabase';
+import type {
+  OrgMatrixRow,
+  Organization,
+  Profile,
+  StudentRecord,
+  StudentWithCoordinator,
+  SubmissionWithStudent,
+} from '../types';
 
+// ---------------------------------------------------------------------------
+// Generic subscription store
+// ---------------------------------------------------------------------------
+type Listener<T> = (data: T) => void;
 
-// Define type for selected recipient state
-export interface SelectedRecipientState {
-  recipientId: string;
-  recipientType: 'student' | 'partner' | 'coordinator';
+function createStore<T>(initial: T) {
+  let current: T = initial;
+  const listeners = new Set<Listener<T>>();
+
+  return {
+    subscribe(listener: Listener<T>) {
+      listener(current);
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getData(): T {
+      return current;
+    },
+    set(next: T) {
+      current = next;
+      listeners.forEach((listener) => listener(current));
+    },
+  };
 }
 
+const studentsStore = createStore<StudentWithCoordinator[]>([]);
+const submissionsStore = createStore<SubmissionWithStudent[]>([]);
+const coordinatorsStore = createStore<Profile[]>([]);
+const organizationsStore = createStore<OrgMatrixRow[]>([]);
 
-// --- Store initial MOCK data ---
-const initialMOCK_LOGS: SupportLog[] = [...MOCK_LOGS];
-const initialMOCK_REQUESTS: SupportRequest[] = [...MOCK_REQUESTS];
-const initialMOCK_STUDENTS: Student[] = [...MOCK_STUDENTS];
-const initialMOCK_PARTNER_RATE_SETTINGS: PartnerRateSettings[] = [...MOCK_PARTNER_RATE_SETTINGS];
+let activeProfile: Profile | null = null;
+let realtimeChannel: RealtimeChannel | null = null;
 
-// --- Subscription mechanisms ---
-type Listener<T> = (data: T[]) => void;
-type SingleListener<T> = (data: T) => void;
+// ---------------------------------------------------------------------------
+// Readers
+// ---------------------------------------------------------------------------
+export async function refreshStudents(): Promise<void> {
+  const profile = activeProfile;
+  if (!profile) return;
 
-const createSubscriptionManager = <T>(initialData: T[]) => {
-  let currentData: T[] = initialData;
-  const listeners = new Set<Listener<T>>();
-  let notifyTimeout: NodeJS.Timeout | null = null;
+  let query = supabase
+    .from('students')
+    .select(
+      '*, coordinator:profiles!students_coordinator_id_fkey(id, first_name, last_name, email)',
+    )
+    .order('created_at', { ascending: false });
 
-  const subscribe = (listener: Listener<T>) => {
-    listener(currentData); // Immediate callback
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
+  // Explicit scoping in addition to RLS.
+  if (profile.role === 'COORDINATOR') {
+    query = query.eq('coordinator_id', profile.id);
+  } else if (profile.role === 'ORG_ADMIN') {
+    query = query.eq('organization_id', profile.organization_id);
+  }
 
-  const notify = () => {
-    if (notifyTimeout) clearTimeout(notifyTimeout);
-    notifyTimeout = setTimeout(() => {
-      listeners.forEach(listener => listener(currentData));
-    }, 50); // Debounce notifications by 50ms
-  };
+  const { data, error } = await query;
+  if (error) {
+    console.error('Failed to load students:', error.message);
+    return;
+  }
+  studentsStore.set((data ?? []) as unknown as StudentWithCoordinator[]);
+}
 
-  const update = (newData: T[] | ((prev: T[]) => T[])) => {
-    if (typeof newData === 'function') {
-      currentData = (newData as (prev: T[]) => T[])(currentData);
-    } else {
-      currentData = newData;
-    }
-    notify();
-  };
+export async function refreshSubmissions(): Promise<void> {
+  const profile = activeProfile;
+  if (!profile) return;
 
-  const getData = () => currentData;
+  let query = supabase
+    .from('student_submissions')
+    .select(
+      '*, student:students!student_submissions_student_id_fkey(id, first_name, last_name, email, cohort, coordinator_id)',
+    )
+    .order('submitted_at', { ascending: false })
+    .limit(500);
 
-  return { subscribe, update, getData };
-};
+  // Explicit scoping in addition to RLS.
+  if (profile.role === 'ORG_ADMIN') {
+    query = query.eq('organization_id', profile.organization_id);
+  } else if (profile.role === 'COORDINATOR') {
+    query = query.eq('student.coordinator_id', profile.id);
+  }
 
-// Polling Manager for Messages
-const createPersistedPollingManager = <T>(key: string, initialData: T[]) => {
-  const saved = localStorage.getItem(key);
-  let currentData: T[] = saved ? JSON.parse(saved) : initialData;
-  const listeners = new Set<Listener<T>>();
+  const { data, error } = await query;
+  if (error) {
+    console.error('Failed to load submissions:', error.message);
+    return;
+  }
+  submissionsStore.set((data ?? []) as unknown as SubmissionWithStudent[]);
+}
 
-  const subscribe = (listener: Listener<T>) => {
-    listener(currentData); // Immediate callback
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
-
-  const notify = () => {
-    listeners.forEach(listener => listener(currentData));
-  };
-
-  const update = (newData: T[] | ((prev: T[]) => T[])) => {
-    if (typeof newData === 'function') {
-      currentData = (newData as (prev: T[]) => T[])(currentData);
-    } else {
-      currentData = newData;
-    }
-    localStorage.setItem(key, JSON.stringify(currentData));
-    notify();
-  };
-
-  // Polling mechanism
-  setInterval(() => {
-    const latest = localStorage.getItem(key);
-    if (latest) {
-      const parsed = JSON.parse(latest);
-      if (JSON.stringify(parsed) !== JSON.stringify(currentData)) {
-        currentData = parsed;
-        notify();
-      }
-    }
-  }, 500); // Check every 500ms
-
-  return { subscribe, update, getData: () => currentData };
-};
-
-const createSingleSubscriptionManager = <T>(initialData: T) => {
-  let currentData: T = initialData;
-  const listeners = new Set<SingleListener<T>>();
-
-  const subscribe = (listener: SingleListener<T>) => {
-    listener(currentData); // Immediate callback
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
-
-  const notify = () => {
-    listeners.forEach(listener => listener(currentData));
-  };
-
-  const update = (newData: T | ((prev: T) => T)) => {
-    if (typeof newData === 'function') {
-      currentData = (newData as (prev: T) => T)(currentData);
-    } else {
-      currentData = newData;
-    }
-    notify();
-  };
-
-  const getData = () => currentData;
-
-  return { subscribe, update, getData };
-};
-
-
-const logManager = createPersistedPollingManager<SupportLog>('geniusup_logs', []);
-const requestManager = createPersistedPollingManager<SupportRequest>('geniusup_requests', []);
-const studentManager = createPersistedPollingManager<Student>('geniusup_students', []);
-const partnerManager = createSubscriptionManager<Partner>(MOCK_PARTNERS);
-const partnerRateSettingsManager = createSingleSubscriptionManager<PartnerRateSettings>({ partnerId: '', rateType: 'Per Hour', rate: 0 });
-const notificationManager = createPersistedPollingManager<GeniusNotification>('geniusup_notifications', []);
-const coordinatorStatusManager = createSingleSubscriptionManager<{ status: Status }>({ status: 'Available' });
-const studentStatusManager = createSingleSubscriptionManager<{ status: Status }>({ status: 'Available' });
-
-// Use Persisted/Polling Manager for Messages
-const messageManager = createPersistedPollingManager<Message>('geniusup_messages', []);
-
-const selectedRecipientManager = createSingleSubscriptionManager<SelectedRecipientState | null>(null);
-
-
-// Exported global state getters
-export const getGlobalLogs = logManager.getData;
-export const getGlobalRequests = requestManager.getData;
-export const getGlobalStudents = studentManager.getData;
-export const getGlobalPartners = partnerManager.getData;
-export const getGlobalPartnerRateSettings = partnerRateSettingsManager.getData;
-export const getGlobalMessages = messageManager.getData;
-export const getGlobalSelectedRecipient = selectedRecipientManager.getData;
-
-
-export const subscribeToLogs = logManager.subscribe;
-export const updateGlobalLogs = logManager.update;
-
-export const subscribeToRequests = requestManager.subscribe;
-export const updateGlobalRequests = requestManager.update;
-
-export const subscribeToStudents = studentManager.subscribe;
-export const updateGlobalStudents = studentManager.update;
-
-export const subscribeToPartners = partnerManager.subscribe;
-export const updateGlobalPartners = partnerManager.update;
-export const deleteStudent = (studentId: string) => {
-  const updatedStudents = studentManager.getData().filter(s => s.id !== studentId);
-  studentManager.update(updatedStudents);
-};
-
-export const bulkDeleteStudents = (studentIdsToDelete: string[]) => {
-  const updatedStudents = studentManager.getData().filter(s => !studentIdsToDelete.includes(s.id));
-  studentManager.update(updatedStudents);
-};
-
-export const subscribeToPartnerRateSettings = partnerRateSettingsManager.subscribe;
-export const updateGlobalPartnerRateSettings = partnerRateSettingsManager.update;
-
-export const subscribeToMessages = messageManager.subscribe;
-export const updateGlobalMessages = messageManager.update;
-export const deleteMessage = (messageId: number) => {
-  const currentMessages = messageManager.getData();
-  const updatedMessages = currentMessages.filter(msg => msg.id !== messageId);
-  messageManager.update(updatedMessages);
-};
-export const subscribeToSelectedRecipient = selectedRecipientManager.subscribe;
-export const updateGlobalSelectedRecipient = selectedRecipientManager.update;
-
-export const markMessageRead = (messageId: number) => {
-  const currentMessages = messageManager.getData();
-  const updatedMessages = currentMessages.map(msg => msg.id === messageId ? { ...msg, isRead: true } : msg);
-  messageManager.update(updatedMessages);
-};
-
-export const markMessagesAsRead = (messageIds: number[]) => {
-  const currentMessages = messageManager.getData();
-  const updatedMessages = currentMessages.map(msg => messageIds.includes(msg.id) ? { ...msg, isRead: true } : msg);
-  messageManager.update(updatedMessages);
-};
-
-export const markAllMessagesAsRead = () => {
-  const currentMessages = messageManager.getData();
-  const updatedMessages = currentMessages.map(msg => ({ ...msg, isRead: true }));
-  messageManager.update(updatedMessages);
-};
-
-export const subscribeToNotifications = notificationManager.subscribe;
-export const getGlobalNotifications = notificationManager.getData;
-export const addNotification = (notif: Omit<GeniusNotification, 'id' | 'timestamp' | 'isRead'>) => {
-  const newNotif: GeniusNotification = {
-    ...notif,
-    id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
-    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    isRead: false
-  };
-  notificationManager.update(prev => [newNotif, ...prev]);
-  return newNotif;
-};
-export const markNotificationRead = (id: string) => {
-  notificationManager.update(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
-};
-export const markAllNotificationsRead = () => {
-  notificationManager.update(prev => prev.map(n => ({ ...n, isRead: true })));
-  markAllMessagesAsRead();
-};
-export const markNotificationsByLinkRead = (linkFragment: string) => {
-  notificationManager.update(prev => prev.map(n => n.link?.includes(linkFragment) ? { ...n, isRead: true } : n));
-};
-
-export const clearAllNotifications = () => {
-  notificationManager.update([]);
-};
-
-export const subscribeToCoordinatorStatus = coordinatorStatusManager.subscribe;
-export const getGlobalCoordinatorStatus = coordinatorStatusManager.getData;
-export const updateGlobalCoordinatorStatus = coordinatorStatusManager.update;
-
-export const subscribeToStudentStatus = studentStatusManager.subscribe;
-export const getGlobalStudentStatus = studentStatusManager.getData;
-export const updateGlobalStudentStatus = studentStatusManager.update;
-
-
-// --- Initialization and Clearing functions ---
-
-export const initializeGlobalStateForPartner = (partnerId: string) => {
-  const currentPartner = MOCK_PARTNERS.find(p => p.id === partnerId);
-  if (!currentPartner) {
-    console.warn(`Partner with ID ${partnerId} not found.`);
+export async function refreshCoordinators(): Promise<void> {
+  const profile = activeProfile;
+  if (!profile || profile.role === 'COORDINATOR') {
+    coordinatorsStore.set([]);
     return;
   }
 
-  // If we already have logs/requests in persistence, don't re-seed from MOCKs
-  // This allows the "database" to grow organically across sessions
-  const existingLogs = logManager.getData();
-  if (existingLogs.length === 0) {
-    const partnerRequests = initialMOCK_REQUESTS.filter(req => req.assignedPartnerName === currentPartner.name);
-    const partnerStudentNames = new Set(partnerRequests.map(req => req.user.name));
-    const partnerStudents = initialMOCK_STUDENTS.filter(student => partnerStudentNames.has(student.name));
-    const partnerLogs = initialMOCK_LOGS.filter(log => partnerStudentNames.has(log.studentName));
-    const partnerRateSettings = initialMOCK_PARTNER_RATE_SETTINGS.find(settings => settings.partnerId === partnerId) || { partnerId, rateType: 'Per Hour', rate: 250 };
+  let query = supabase
+    .from('profiles')
+    .select('*')
+    .eq('role', 'COORDINATOR')
+    .order('first_name', { ascending: true });
 
-    updateGlobalLogs(partnerLogs);
-    updateGlobalRequests(partnerRequests);
-    updateGlobalStudents(partnerStudents);
-    updateGlobalPartnerRateSettings(partnerRateSettings);
-  }
-};
-
-export const clearGlobalState = () => {
-  // We no longer wipe logs/requests here as they are our "database"
-  // Just clear session-specific UI context
-  updateGlobalPartnerRateSettings({ partnerId: '', rateType: 'Per Hour', rate: 0 });
-  updateGlobalSelectedRecipient(null);
-};
-
-export const initializeGlobalStateForCoordinator = () => {
-  // Coordinator should ALWAYS see the full manifest of mock data
-  const currentStudents = studentManager.getData();
-  const studentNames = new Set(currentStudents.map(s => s.name));
-  const toAddStudents = initialMOCK_STUDENTS.filter(s => !studentNames.has(s.name));
-  if (toAddStudents.length > 0) {
-    updateGlobalStudents([...currentStudents, ...toAddStudents]);
+  if (profile.role === 'ORG_ADMIN') {
+    query = query.eq('organization_id', profile.organization_id);
   }
 
-  // Robust logs seeding - if we have fewer than 25 logs, seed more
-  if (logManager.getData().length < 25) {
-    const robustLogs: SupportLog[] = [
-      ...initialMOCK_LOGS.map(l => ({ ...l, rateType: 'Per Hour' as const })),
-      { id: 'LOG-1', requestId: 'REQ-01', studentId: 's1', studentName: 'Thabo Molefe', date: '2026-02-05', status: 'Submitted', cost: 250, summary: 'Mathematics tutoring', invoiceId: 'INV-1001', partnerId: 'p1', partnerName: 'EduRise SA', rateType: 'Per Hour' },
-      { id: 'LOG-2', requestId: 'REQ-02', studentId: 's2', studentName: 'Sarah Jenkins', date: '2026-02-06', status: 'Submitted', cost: 375, summary: 'Accounting session', invoiceId: 'INV-1002', partnerId: 'p3', partnerName: 'The Math Lab', rateType: 'Per Hour' },
-      { id: 'LOG-3', requestId: 'REQ-03', studentId: 's3', studentName: 'Lindiwe Dlamini', date: '2026-02-07', status: 'Pending', cost: 200, summary: 'Law discussion', partnerId: 'p2', partnerName: 'Ubuntu Wellness Hub', rateType: 'Per Session' },
-      { id: 'LOG-4', requestId: 'REQ-04', studentId: 's4', studentName: 'Elias van Wyk', date: '2026-02-08', status: 'Pending', cost: 500, summary: 'Engineering support', partnerId: 'p1', partnerName: 'EduRise SA', rateType: 'Per Session' },
-      { id: 'LOG-5', requestId: 'REQ-05', studentId: 's5', studentName: 'Priya Naidoo', date: '2026-02-04', status: 'Paid', cost: 250, summary: 'Biology help', invoiceId: 'INV-999', partnerId: 'p2', partnerName: 'Ubuntu Wellness Hub', paymentDate: '2026-02-05', rateType: 'Per Hour' }
-    ];
-    for (let i = 6; i <= 25; i++) {
-      const sIdx = Math.floor(Math.random() * (initialMOCK_STUDENTS.length > 10 ? 10 : initialMOCK_STUDENTS.length));
-      const pIdx = Math.floor(Math.random() * 3);
-      const p = MOCK_PARTNERS[pIdx];
-      const s = initialMOCK_STUDENTS[sIdx];
-      robustLogs.push({
-        id: `LOG-${i}`,
-        requestId: `REQ-${i}`,
-        studentId: s.id,
-        studentName: s.name,
-        date: `2026-02-0${(i % 8) + 1}`,
-        status: i % 3 === 0 ? 'Submitted' : 'Pending',
-        cost: 250,
-        summary: `Automated seeding session ${i}`,
-        partnerId: p.id,
-        partnerName: p.name,
-        invoiceId: i % 3 === 0 ? `INV-100${i}` : undefined,
-        rateType: 'Per Hour'
-      });
-    }
-    updateGlobalLogs(robustLogs);
+  const { data, error } = await query;
+  if (error) {
+    console.error('Failed to load coordinators:', error.message);
+    return;
   }
-
-  // Ensure ALL MOCK_REQUESTS are available
-  const currentRequests = requestManager.getData();
-  const requestIds = new Set(currentRequests.map(r => r.id));
-  const toAddRequests = initialMOCK_REQUESTS.filter(r => !requestIds.has(r.id));
-  if (toAddRequests.length > 0) {
-    updateGlobalRequests([...currentRequests, ...toAddRequests]);
-  }
-
-  updateGlobalPartnerRateSettings({ partnerId: 'coordinator', rateType: 'Per Hour', rate: 0 });
-  updateGlobalMessages(getGlobalMessages());
-  updateGlobalSelectedRecipient(null);
-};
-
-export const initializeGlobalStateForStudent = (studentId: string) => {
-  const studentRequests = initialMOCK_REQUESTS.filter(req => req.user.id === studentId);
-  updateGlobalRequests(studentRequests);
-  // Students don't need the full student/log list usually, but they need their own requests to find partners
-  updateGlobalMessages(getGlobalMessages());
-};
-
-// Initial state load (empty or default)
-// Initial state load (empty or default)
-clearGlobalState();
-
-// --- TYPING STATE ---
-export interface TypingState {
-  [userId: string]: boolean;
+  coordinatorsStore.set((data ?? []) as Profile[]);
 }
 
-let globalTyping: TypingState = {};
-const typingSubscribers = new Set<(typing: TypingState) => void>();
+export async function refreshOrganizations(): Promise<void> {
+  if (!activeProfile) return;
 
-export const getGlobalTyping = () => globalTyping;
+  const [orgsRes, profilesRes, studentsRes] = await Promise.all([
+    supabase.from('organizations').select('*').order('name', { ascending: true }),
+    supabase
+      .from('profiles')
+      .select('id, organization_id, role, first_name, last_name, email, status'),
+    supabase.from('students').select('id, organization_id, coordinator_id'),
+  ]);
 
-export const updateGlobalTyping = (userId: string, isTyping: boolean) => {
-  globalTyping = { ...globalTyping, [userId]: isTyping };
-  typingSubscribers.forEach(callback => callback(globalTyping));
-};
+  if (orgsRes.error) console.error('Failed to load organizations:', orgsRes.error.message);
 
-export const subscribeToTyping = (callback: (typing: TypingState) => void) => {
-  typingSubscribers.add(callback);
-  return () => typingSubscribers.delete(callback);
-};
+  const orgs = (orgsRes.data ?? []) as Organization[];
+  const profiles = (profilesRes.data ?? []) as Pick<
+    Profile,
+    'id' | 'organization_id' | 'role' | 'first_name' | 'last_name' | 'email' | 'status'
+  >[];
+  const students = (studentsRes.data ?? []) as Pick<
+    StudentRecord,
+    'id' | 'organization_id' | 'coordinator_id'
+  >[];
+
+  const rows: OrgMatrixRow[] = orgs.map((org) => {
+    const admin = profiles.find(
+      (p) => p.organization_id === org.id && p.role === 'ORG_ADMIN',
+    );
+    const coordinatorCount = profiles.filter(
+      (p) => p.organization_id === org.id && p.role === 'COORDINATOR',
+    ).length;
+    const studentCount = students.filter((s) => s.organization_id === org.id).length;
+
+    return {
+      ...org,
+      admin_name: admin ? `${admin.first_name} ${admin.last_name}`.trim() : null,
+      admin_email: admin?.email ?? null,
+      coordinator_count: coordinatorCount,
+      student_count: studentCount,
+    };
+  });
+
+  organizationsStore.set(rows);
+}
+
+export async function refreshAll(): Promise<void> {
+  await Promise.all([
+    refreshStudents(),
+    refreshSubmissions(),
+    refreshCoordinators(),
+    refreshOrganizations(),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Realtime
+// ---------------------------------------------------------------------------
+function startRealtime(): void {
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+
+  realtimeChannel = supabase
+    .channel('geniusup-multi-tenant')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'student_submissions' },
+      () => {
+        void refreshSubmissions();
+      },
+    )
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => {
+      void refreshStudents();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'organizations' }, () => {
+      void refreshOrganizations();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+      void refreshCoordinators();
+      void refreshOrganizations();
+    })
+    .subscribe();
+}
+
+export function initializeGlobalStateForUser(profile: Profile): void {
+  activeProfile = profile;
+  void refreshAll();
+  startRealtime();
+}
+
+export function clearGlobalState(): void {
+  activeProfile = null;
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+  studentsStore.set([]);
+  submissionsStore.set([]);
+  coordinatorsStore.set([]);
+  organizationsStore.set([]);
+}
+
+// ---------------------------------------------------------------------------
+// Subscriptions / getters
+// ---------------------------------------------------------------------------
+export const subscribeToStudents = studentsStore.subscribe;
+export const getGlobalStudents = studentsStore.getData;
+
+export const subscribeToSubmissions = submissionsStore.subscribe;
+export const getGlobalSubmissions = submissionsStore.getData;
+
+export const subscribeToCoordinators = coordinatorsStore.subscribe;
+export const getGlobalCoordinators = coordinatorsStore.getData;
+
+export const subscribeToOrganizations = organizationsStore.subscribe;
+export const getGlobalOrganizations = organizationsStore.getData;
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+export interface CreateStudentInput {
+  first_name: string;
+  last_name: string;
+  email: string;
+  cohort?: string | null;
+  coordinator_id?: string | null;
+}
+
+export async function createStudent(
+  input: CreateStudentInput,
+): Promise<{ data?: StudentRecord; error?: string }> {
+  if (!activeProfile?.organization_id) return { error: 'Organization not found for this account.' };
+
+  const { data, error } = await supabase
+    .from('students')
+    .insert({
+      organization_id: activeProfile.organization_id,
+      coordinator_id: input.coordinator_id ?? null,
+      first_name: input.first_name.trim(),
+      last_name: input.last_name.trim(),
+      email: input.email.trim().toLowerCase(),
+      cohort: input.cohort?.trim() || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) return { error: error.message };
+  await refreshStudents();
+  await refreshOrganizations();
+  return { data: data as StudentRecord };
+}
+
+export async function updateStudent(
+  studentId: string,
+  patch: Partial<Pick<StudentRecord, 'first_name' | 'last_name' | 'email' | 'cohort' | 'coordinator_id'>>,
+): Promise<{ error?: string }> {
+  const { error } = await supabase.from('students').update(patch).eq('id', studentId);
+  if (error) return { error: error.message };
+  await refreshStudents();
+  return {};
+}
+
+export async function deleteStudent(studentId: string): Promise<{ error?: string }> {
+  const { error } = await supabase.from('students').delete().eq('id', studentId);
+  if (error) return { error: error.message };
+  await refreshStudents();
+  await refreshOrganizations();
+  return {};
+}
+
+export async function bulkCreateStudents(
+  rows: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    cohort: string | null;
+    coordinator_id: string | null;
+  }[],
+): Promise<{ inserted: number; ids: string[]; error?: string }> {
+  if (!activeProfile?.organization_id) return { inserted: 0, ids: [], error: 'Organization not found.' };
+  if (rows.length === 0) return { inserted: 0, ids: [] };
+
+  const { data, error } = await supabase
+    .from('students')
+    .insert(
+      rows.map((row) => ({
+        organization_id: activeProfile!.organization_id,
+        coordinator_id: row.coordinator_id,
+        first_name: row.first_name.trim(),
+        last_name: row.last_name.trim(),
+        email: row.email.trim().toLowerCase(),
+        cohort: row.cohort,
+      })),
+    )
+    .select('id');
+
+  if (error) return { inserted: 0, ids: [], error: error.message };
+
+  await refreshStudents();
+  await refreshOrganizations();
+  const ids = (data ?? []).map((row) => (row as { id: string }).id);
+  return { inserted: ids.length, ids };
+}
+
+export async function updateOrganization(
+  organizationId: string,
+  patch: Partial<Pick<Organization, 'name' | 'logo_url' | 'is_active'>>,
+): Promise<{ error?: string }> {
+  const { error } = await supabase
+    .from('organizations')
+    .update(patch)
+    .eq('id', organizationId);
+  if (error) return { error: error.message };
+  await refreshOrganizations();
+  return {};
+}
+
+export async function recordImportBatch(params: {
+  importType: 'ORGANIZATIONS' | 'STUDENTS';
+  organizationId: string | null;
+  totalRows: number;
+  matchedRows: number;
+  failedRows: number;
+}): Promise<void> {
+  const { error } = await supabase.from('csv_import_batches').insert({
+    import_type: params.importType,
+    organization_id: params.organizationId,
+    uploaded_by: activeProfile?.id ?? null,
+    total_rows: params.totalRows,
+    matched_rows: params.matchedRows,
+    failed_rows: params.failedRows,
+  });
+  if (error) console.error('Failed to record import batch:', error.message);
+}
+
+export async function sendLinkReminders(
+  studentIds: string[],
+): Promise<{ sent: number; failed: number; skipped: number; error?: string }> {
+  const { data, error } = await supabase.functions.invoke('send-submission-reminders', {
+    body: { student_ids: studentIds, origin: window.location.origin },
+  });
+  if (error) {
+    let message = error.message;
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const parsed = await ctx.json();
+        if (parsed?.error) message = parsed.error;
+      }
+    } catch {
+      // ignore
+    }
+    return { sent: 0, failed: studentIds.length, skipped: 0, error: message };
+  }
+  if (data?.error) {
+    return { sent: 0, failed: studentIds.length, skipped: 0, error: data.error };
+  }
+  return {
+    sent: data?.sent ?? 0,
+    failed: data?.failed ?? 0,
+    skipped: data?.skipped ?? 0,
+    error: data?.provider_error ?? undefined,
+  };
+}
+
+export async function uploadOrgLogo(
+  organizationId: string,
+  file: File,
+): Promise<{ url?: string; error?: string }> {
+  const extension = file.name.split('.').pop()?.toLowerCase() || 'png';
+  const path = `${organizationId}/logo-${Date.now()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from('org-logos')
+    .upload(path, file, { upsert: true, cacheControl: '3600' });
+  if (uploadError) return { error: uploadError.message };
+
+  const { data } = supabase.storage.from('org-logos').getPublicUrl(path);
+  const url = data.publicUrl;
+  const { error: updateError } = await updateOrganization(organizationId, { logo_url: url });
+  if (updateError) return { error: updateError };
+  return { url };
+}
+
+// Helpers shared by views
+export function getStudentFullName(student: Pick<StudentRecord, 'first_name' | 'last_name'>): string {
+  return `${student.first_name} ${student.last_name}`.trim();
+}
+
+export function submissionLink(token: string): string {
+  return `${window.location.origin}/submit/${token}`;
+}
+
+export interface StudentPerformance {
+  studentId: string;
+  totalSubmissions: number;
+  latestSubmission?: SubmissionWithStudent | null;
+  subjects: SubjectMark[];
+  wellnessRating: number | null;
+  latestWellnessRating: number | null;
+  averageMark: number | null;
+  lastMarkDate?: string | null;
+}
+
+export interface SubjectMark {
+  subject: string;
+  mark: number;
+  latest: boolean;
+}
+
+function extractMarks(submission: SubmissionWithStudent): { subjects: SubjectMark[]; wellness: number | null } {
+  const marks = submission.marks_json ?? {};
+  const wellness = Number(marks.wellness_rating);
+  let subjects: SubjectMark[] = [];
+  if (Array.isArray(marks.subjects)) {
+    subjects = marks.subjects.map((s) => {
+      const entry = s as { subject?: string; mark?: unknown };
+      return {
+        subject: String(entry.subject ?? '').trim() || 'Unknown',
+        mark: Number.isFinite((entry.mark as unknown) as number) ? (entry.mark as unknown) as number : 0,
+        latest: false,
+      };
+    });
+  }
+  return { subjects, wellness: Number.isFinite(wellness) ? wellness : null };
+}
+
+export function buildStudentPerformance(
+  studentId: string,
+  submissions: SubmissionWithStudent[],
+): StudentPerformance {
+  const studentSubs = submissions.filter((s) => s.student_id === studentId);
+  const ordered = studentSubs.toSorted((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
+  const latest = ordered[0] ?? null;
+
+  const subjects: SubjectMark[] = [];
+  let wellnessRating: number | null = null;
+  let latestWellnessRating: number | null = null;
+  let lastMarkDate: string | null = null;
+
+  ordered.forEach((submission) => {
+    const { subjects: subSubjects, wellness } = extractMarks(submission);
+    latestWellnessRating = wellness;
+    if (!wellnessRating && wellness) wellnessRating = wellness;
+    subSubjects.forEach((s) => {
+      const existing = subjects.find((m) => m.subject === s.subject);
+      if (existing) {
+        const newMark = Math.max(existing.mark, s.mark);
+        if (newMark > existing.mark) {
+          existing.mark = newMark;
+          existing.latest = latest?.id === submission.id;
+        }
+      } else {
+        subjects.push({ ...s, latest: latest?.id === submission.id });
+      }
+    });
+    if (submission.submitted_at > lastMarkDate) lastMarkDate = submission.submitted_at;
+  });
+
+  if (latest) {
+    const { subjects: latestSubs, wellness: latestWell } = extractMarks(latest);
+    latestSubs.forEach((s) => {
+      const existing = subjects.find((m) => m.subject === s.subject);
+      if (existing) existing.latest = true;
+    });
+    if (latestWell) latestWellnessRating = latestWell;
+  }
+
+  const marks = subjects.map((s) => s.mark);
+  const averageMark = marks.length > 0 && marks.some((m) => m > 0)
+    ? (marks.reduce((a, b) => a + b, 0) / marks.length)
+    : null;
+
+  return {
+    studentId,
+    totalSubmissions: ordered.length,
+    latestSubmission: latest,
+    subjects,
+    wellnessRating,
+    latestWellnessRating,
+    averageMark,
+    lastMarkDate: lastMarkDate ?? null,
+  };
+}
+
+export function selectStudentsForCoordinatorOrAdmin(
+  students: StudentWithCoordinator[],
+  coordinators: Profile[],
+  profile: Profile,
+): StudentWithCoordinator[] {
+  if (profile.role === 'COORDINATOR') {
+    return students.filter((s) => s.coordinator_id === profile.id);
+  }
+  if (profile.role === 'ORG_ADMIN') {
+    const orgIds = new Set(coordinators.map((c) => c.id));
+    return students.filter((s) => s.organization_id === profile.organization_id);
+  }
+  return students;
+}

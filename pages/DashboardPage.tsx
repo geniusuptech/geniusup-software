@@ -1,310 +1,269 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ClipboardList, Clock, Loader2, CheckCircle2, AlertTriangle, Filter, Plus, Zap,
-  Download, Upload, Group, GroupIcon, PersonStanding, FileWarning, GitGraph,
-  Handshake, Search, Send, Paperclip, MoreHorizontal, ChevronLeft, Info, X,
-  MessageSquare
+  Users,
+  Building2,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  FileBarChart,
+  ArrowRight,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
-import { AlertBanner } from '../components/common/AlertBanner';
-import { FilterBar } from '../components/requests/FilterBar';
-import { AssignModal } from '../components/requests/AssignModal';
-import { CreateRequestModal } from '../components/requests/CreateRequestModal';
-import RiskDistributor from '../components/common/RiskDistributor';
-import { SupportRequest, RiskLevel, Status } from '../types';
-import { MOCK_REQUESTS, MOCK_PARTNERS, MOCK_UNIVERSITIES, MOCK_PROGRAMS, simulateIncomingStudent } from '../data';
-import { updateGlobalStudents, getGlobalRequests, subscribeToRequests, updateGlobalRequests, getGlobalStudents, subscribeToStudents, deleteStudent } from '../utils/globalState';
-import { getRiskLevel } from '../utils/studentUtils';
-import { exportToExcel } from '../utils/exportUtils';
-import StudentsTable from "@/components/common/StudentsTable";
-import { StudentDetailsModal } from '../components/common/StudentDetailsModal'; // New import
+import { useAuth } from '../services/authService';
+import type { PageID } from '../components/layout/Sidebar';
+import {
+  getGlobalCoordinators,
+  getGlobalOrganizations,
+  getGlobalStudents,
+  getGlobalSubmissions,
+  subscribeToCoordinators,
+  subscribeToOrganizations,
+  subscribeToStudents,
+  subscribeToSubmissions,
+} from '../utils/globalState';
+import type {
+  OrgMatrixRow,
+  Profile,
+  StudentWithCoordinator,
+  SubmissionWithStudent,
+} from '../types';
 
-interface DashboardPageProps {
-  navigateToMessages: (recipientId: string, recipientType: 'student' | 'partner') => void;
-  broadcast: (type: string, data: any) => void;
+function submissionSummary(marks: Record<string, unknown> | null | undefined): string {
+  if (!marks || typeof marks !== 'object') return '—';
+  const parts: string[] = [];
+  const subjects = (marks as { subjects?: unknown }).subjects;
+  if (Array.isArray(subjects)) {
+    const avgValues = subjects
+      .map((s) => Number((s as { mark?: unknown }).mark))
+      .filter((n) => !Number.isNaN(n));
+    if (avgValues.length > 0) {
+      const avg = avgValues.reduce((a, b) => a + b, 0) / avgValues.length;
+      parts.push(`${subjects.length} subject${subjects.length === 1 ? '' : 's'} · avg ${avg.toFixed(0)}%`);
+    } else {
+      parts.push(`${subjects.length} subject${subjects.length === 1 ? '' : 's'}`);
+    }
+  }
+  const wellness = Number((marks as { wellness_rating?: unknown }).wellness_rating);
+  if (!Number.isNaN(wellness) && wellness > 0) parts.push(`Wellness ${wellness}/5`);
+  return parts.length > 0 ? parts.join(' · ') : '—';
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ navigateToMessages, broadcast }) => {
-  const [tickets, setTickets] = useState<SupportRequest[]>(getGlobalRequests());
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState('All Universities');
-  const [filterPriority, setFilterPriority] = useState('All Programs');
-  const [filterType, setFilterType] = useState('All Risk Levels');
-  const [alert, setAlert] = useState<string | null>(null);
-  const [modalState, setModalState] = useState<{ type: 'assign' | 'create'; req?: SupportRequest | null; isOpen: boolean }>({ type: 'create', isOpen: false });
-  const [page, setPage] = React.useState(1);
-  const [requests, setRequests] = useState<SupportRequest[]>(getGlobalRequests());
-  const [students, setStudents] = useState<any[]>(getGlobalStudents());
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
-  useEffect(() => {
-    const unsubscribe = subscribeToRequests((updatedRequests) => {
-      setRequests(updatedRequests);
-      setTickets(updatedRequests);
-    });
-    return () => unsubscribe();
-  }, []);
+export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = ({
+  onNavigate,
+}) => {
+  const { profile } = useAuth();
+  const role = profile?.role ?? 'COORDINATOR';
 
-  useEffect(() => {
-    const unsubscribe = subscribeToStudents((updatedStudents) => {
-      setStudents(updatedStudents);
-    });
-    return () => unsubscribe();
-  }, []);
+  const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
+  const [submissions, setSubmissions] = useState<SubmissionWithStudent[]>(getGlobalSubmissions());
+  const [organizations, setOrganizations] = useState<OrgMatrixRow[]>(getGlobalOrganizations());
+  const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
 
-  const [isStudentDetailsModalOpen, setIsStudentDetailsModalOpen] = useState(false); // New state
-  const [studentForDetails, setStudentForDetails] = useState<any | null>(null); // New state
-  const [selectedStudentForAssignment, setSelectedStudentForAssignment] = useState<any | null>(null);
+  useEffect(() => subscribeToStudents(setStudents), []);
+  useEffect(() => subscribeToSubmissions(setSubmissions), []);
+  useEffect(() => subscribeToOrganizations(setOrganizations), []);
+  useEffect(() => subscribeToCoordinators(setCoordinators), []);
 
-  const handleViewDetails = (student: any) => {
-    setStudentForDetails(student);
-    setIsStudentDetailsModalOpen(true);
-  };
+  const submittedStudentIds = useMemo(
+    () => new Set(submissions.map((s) => s.student_id)),
+    [submissions],
+  );
 
-  const handleAssignStudent = (student: any) => {
-    setSelectedStudentForAssignment(student);
-    setModalState({ type: 'assign', req: null, isOpen: true });
-  };
+  const pendingStudents = useMemo(
+    () => students.filter((s) => !submittedStudentIds.has(s.id)).length,
+    [students, submittedStudentIds],
+  );
 
-  const notify = (msg: string) => {
-    setAlert(msg);
-    setTimeout(() => setAlert(null), 3500);
-  };
+  const orgNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    organizations.forEach((o) => map.set(o.id, o.name));
+    return map;
+  }, [organizations]);
 
-  const handleDeleteStudent = (studentId: string) => {
-    if (window.confirm('Are you sure you want to delete this student? This action cannot be undone.')) {
-      deleteStudent(studentId);
-      notify('Student successfully deleted.');
-    }
-  };
+  const title =
+    role === 'SUPER_ADMIN'
+      ? 'Platform Overview'
+      : role === 'ORG_ADMIN'
+        ? 'Organization Dashboard'
+        : 'Coordinator Dashboard';
 
-  const handleExportXLSX = () => {
-    const sheets = [];
+  const subtitle =
+    role === 'SUPER_ADMIN'
+      ? 'Monitor organizations and onboarding activity at a glance'
+      : role === 'ORG_ADMIN'
+        ? 'Track students, coordinators, and live submissions across your organization'
+        : 'Your assigned students and their latest submissions';
 
-    const overviewHeaders = ["Metric", "Value"];
-    const overviewData = [
-      ["Total Students", filteredStudents.length],
-      ["At-Risk Students", filteredStudents.filter(s => getRiskLevel(s.gpa) !== 'Safe').length],
-      ["Average GPA", filteredStudents.length > 0 ? (filteredStudents.reduce((acc, s) => acc + s.gpa, 0) / filteredStudents.length).toFixed(1) + '%' : 'N/A'],
-      ["Active Interventions", requests.filter(t => {
-        const studentNames = new Set(filteredStudents.map(s => s.name));
-        return (t.status === 'Pending') && studentNames.has(t.user?.name);
-      }).length],
-    ];
-    sheets.push({ name: "Overview", data: [overviewHeaders, ...overviewData] });
-
-    const studentsHeaders = [
-      "ID", "Name", "Email", "University", "Program", "Year", "GPA", "GPA Label", "Risk", "Last Activity"
-    ];
-    const studentsData = filteredStudents.map(s => [
-      s.id,
-      s.name,
-      s.email,
-      s.university,
-      s.program,
-      s.year,
-      s.gpa,
-      s.gpaLabel,
-      s.risk,
-      s.lastActivity,
-    ]);
-    sheets.push({ name: "Students List", data: [studentsHeaders, ...studentsData] });
-
-    const interventionsHeaders = ["Request ID", "Student Name", "Category", "Status", "Description", "Submitted Date", "Assigned Partner"];
-    const interventionsData = requests.filter(t => t.status === 'Pending' || t.status === 'Open').map(req => [
-      req.requestId,
-      req.user?.name || 'N/A',
-      req.category,
-      req.status,
-      req.description,
-      req.submittedDate,
-      req.assignedPartnerName || 'N/A',
-    ]);
-    sheets.push({ name: "Active Interventions", data: [interventionsHeaders, ...interventionsData] });
-
-    exportToExcel(sheets, "Dashboard_Report");
-    notify("Dashboard report exported successfully!");
-  };
-
-  const resetFilters = () => {
-    setSearchQuery('');
-    setFilterStatus('All Universities');
-    setFilterPriority('All Programs');
-    setFilterType('All Risk Levels');
-  };
-
-  const filteredStudents = useMemo(() => {
-    return students.filter(s => {
-      const matchesSearch = !searchQuery || s.name.toLowerCase().includes(searchQuery.toLowerCase()) || s.id.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesUniversity = filterStatus === 'All Universities' || s.university === filterStatus;
-      const matchesProgram = filterPriority === 'All Programs' || s.program === filterPriority;
-      const matchesRisk = filterType === 'All Risk Levels' || s.risk === filterType;
-      return matchesSearch && matchesUniversity && matchesProgram && matchesRisk;
-    });
-  }, [searchQuery, filterStatus, filterPriority, filterType, students]);
+  const recent = submissions.slice(0, 8);
+  const hasSubmitButton = role !== 'SUPER_ADMIN';
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
-      {alert && <AlertBanner message={alert} />}
-
-      <AssignModal
-        isOpen={modalState.isOpen && modalState.type === 'assign'}
-        category="Academic Support"
-        partners={MOCK_PARTNERS}
-        onClose={() => setModalState({ ...modalState, isOpen: false })}
-        onAssign={(p) => {
-          // Logic to update global requests when a student is assigned to a partner
-          const currentRequests = getGlobalRequests();
-          const studentName = selectedStudentForAssignment?.name;
-
-          if (studentName) {
-            let updatedRequests;
-            const existingRequestIndex = currentRequests.findIndex(r => r.user.name === studentName);
-
-            if (existingRequestIndex !== -1) {
-              updatedRequests = currentRequests.map((r, i) =>
-                i === existingRequestIndex ? { ...r, assignedPartnerName: p.name, assignedPartnerId: p.id, status: 'Pending' as const } : r
-              );
-            } else {
-              const newReq: SupportRequest = {
-                id: `r-${Date.now()}`,
-                requestId: `REQ-24-${Math.floor(Math.random() * 900) + 100}`,
-                user: {
-                  name: studentName,
-                  details: `${selectedStudentForAssignment.program}, ${selectedStudentForAssignment.year} • ${selectedStudentForAssignment.university}`,
-                  image: selectedStudentForAssignment.avatar,
-                  id: selectedStudentForAssignment.id // Ensure Student ID is preserved
-                },
-                category: 'Academic Support Request',
-                status: 'Pending',
-                description: `Request for ${studentName} assigned to ${p.name}`,
-                submittedDate: 'Just Now',
-                tag: 'Normal',
-                assignedPartnerName: p.name,
-                assignedPartnerId: p.id
-              };
-              updatedRequests = [newReq, ...currentRequests];
-            }
-
-            updateGlobalRequests(updatedRequests);
-            broadcast('UPDATE_REQUESTS', updatedRequests);
-          }
-
-          notify(`Assigned ${selectedStudentForAssignment?.name || 'student'} to ${p.name}`);
-          setModalState({ ...modalState, isOpen: false });
-        }}
-      />
-
-      <CreateRequestModal
-        isOpen={modalState.isOpen && modalState.type === 'create'}
-        onClose={() => setModalState({ ...modalState, isOpen: false })}
-        onCreate={(data) => {
-          const newReq: SupportRequest = {
-            id: Date.now().toString(),
-            requestId: `REQ-24-${Math.floor(Math.random() * 900) + 100}`,
-            user: { name: data.studentName, details: 'Manual Entry', image: '' },
-            category: data.category,
-            status: 'Open',
-            description: data.description,
-            submittedDate: 'Just Now',
-            tag: 'Normal'
-          };
-          const updatedRequests = [newReq, ...getGlobalRequests()];
-          updateGlobalRequests(updatedRequests);
-          broadcast('UPDATE_REQUESTS', updatedRequests);
-          notify("Request successfully created.");
-        }}
-      />
-
-      {/* Student Details Modal (replaces UNIVERSITY DETAILS MODAL) */}
-      <StudentDetailsModal
-        isOpen={isStudentDetailsModalOpen}
-        onClose={() => setIsStudentDetailsModalOpen(false)}
-        student={studentForDetails}
-        navigateToMessages={navigateToMessages}
-        onAssign={handleAssignStudent}
-      />
-
-      {/* DASHBOARD HEADER */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Coordinator Dashboard</h1>
-          <p className="text-gray-600">Monitor and have full operations view at a glance</p>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
+          <p className="text-gray-600">{subtitle}</p>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={handleExportXLSX}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
-          >
-            <Download size={16} /> Export XLSX
-          </button>
-        </div>
+        <button
+          onClick={() => onNavigate(role === 'SUPER_ADMIN' ? 'organizations' : 'students')}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
+        >
+          {role === 'SUPER_ADMIN' ? 'View Organizations' : 'View Students'}
+          <ArrowRight size={16} />
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Students" value={filteredStudents.length} icon={Group} color="blue" />
-        <StatCard label="At-Risk Students" value={filteredStudents.filter(t => t.risk === 'At Risk').length} icon={FileWarning} color="red" />
-        <StatCard label="Average GPA" value={filteredStudents.length > 0 ? (filteredStudents.reduce((acc, s) => acc + s.gpa, 0) / filteredStudents.length).toFixed(1) + '%' : 'N/A'} icon={GitGraph} color="green" />
-        <StatCard label="Active Interventions" value={requests.filter(t => {
-          const studentNames = new Set(filteredStudents.map(s => s.name));
-          return (t.status === 'Pending') && studentNames.has(t.user?.name);
-        }).length} icon={Handshake} color="orange" />
-
-      </div>
-
-      <RiskDistributor
-        data={[
-          filteredStudents.filter(s => s.gpa >= 50).length,
-          filteredStudents.filter(s => s.gpa >= 40 && s.gpa <= 49).length,
-          filteredStudents.filter(s => s.gpa <= 39).length
-        ]}
-      />
-
-      <FilterBar
-        searchQuery={searchQuery} onSearchChange={setSearchQuery}
-        filterStatus={filterStatus} onStatusChange={setFilterStatus}
-        filterPriority={filterPriority} onPriorityChange={setFilterPriority}
-        filterType={filterType} onTypeChange={setFilterType}
-        onReset={resetFilters} universities={MOCK_UNIVERSITIES} programs={MOCK_PROGRAMS}
-        riskLevels={[{ id: 'Safe', name: 'Safe' }, { id: 'At Risk', name: 'At Risk' }, { id: 'Critical', name: 'Critical' }]}
-      />
-
-      {/* Pagination logic */}
-      {/* Assuming a fixed pageSize of 10 for now, as defined in StudentsTable props */}
-      {/* This needs to be consistent with the pageSize prop passed to StudentsTable */}
-      {/* For dynamic pageSize, it should be a state variable */}
-      {/* The current pageSize of 10 is hardcoded in the StudentsTable's props */}
-      {/* If this needs to be dynamic later, we should move pageSize to a state. */}
-      {/* Given the context, pageSize is likely intended to be constant. */}
-      {/* Adjusting startIndex and endIndex based on page and assumed pageSize=10 */}
-      {/* Note: 'page' is 1-indexed for display, but 0-indexed for array slicing */}
-      {
-        (() => {
-          const currentPageSize = 10; // Or from a state variable, if introduced
-          const startIndex = (page - 1) * currentPageSize;
-          const endIndex = startIndex + currentPageSize;
-          const paginatedStudents = filteredStudents.slice(startIndex, endIndex);
-
-          return (
-            <StudentsTable
-              students={paginatedStudents.map(s => ({
-                ...s,
-                avatarUrl: s.avatar,
-                gpa: s.gpa.toFixed(2),
-                gpaLabel: s.gpa >= 70 ? 'Excellent' : s.gpa >= 50 ? 'Average' : 'Failing',
-                risk: getRiskLevel(s.gpa),
-              }))}
-              onView={handleViewDetails}
-              onMessage={(student) => navigateToMessages(student.id, 'student')}
-              onAssign={handleAssignStudent}
-              onDelete={handleDeleteStudent}
-              page={page}
-              pageSize={currentPageSize}
-              total={filteredStudents.length}
-              onPageChange={setPage}
+      {role === 'SUPER_ADMIN' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
+          <StatCard
+            label="Active Organizations"
+            value={organizations.filter((o) => o.is_active).length}
+            icon={CheckCircle2}
+            color="green"
+          />
+          <StatCard
+            label="Students"
+            value={organizations.reduce((acc, o) => acc + o.student_count, 0)}
+            icon={Users}
+            color="purple"
+          />
+          <StatCard
+            label="Coordinators"
+            value={organizations.reduce((acc, o) => acc + o.coordinator_count, 0)}
+            icon={GraduationCap}
+            color="orange"
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard label="Total Students" value={students.length} icon={Users} color="blue" />
+          {role === 'ORG_ADMIN' ? (
+            <StatCard
+              label="Coordinators"
+              value={coordinators.filter((c) => c.status === 'ACTIVE').length}
+              icon={GraduationCap}
+              color="purple"
             />
-          );
-        })()
-      }
+          ) : (
+            <StatCard
+              label="Updates Received"
+              value={submissions.length}
+              icon={FileBarChart}
+              color="purple"
+            />
+          )}
+          <StatCard
+            label="Students Submitted"
+            value={students.filter((s) => submittedStudentIds.has(s.id)).length}
+            icon={CheckCircle2}
+            color="green"
+          />
+          <StatCard label="Awaiting Update" value={pendingStudents} icon={Clock} color="orange" />
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
+              Recent Submissions
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Updates live as students submit through their email links
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
+            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
+            Live
+          </span>
+        </div>
+
+        {recent.length === 0 ? (
+          <div className="px-6 py-14 text-center text-gray-400 text-sm font-medium">
+            No submissions yet. Shared links will report here in realtime.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
+                  <th className="px-6 py-3">Student</th>
+                  {role === 'SUPER_ADMIN' && <th className="px-6 py-3">Organization</th>}
+                  <th className="px-6 py-3">Cohort</th>
+                  <th className="px-6 py-3">Update</th>
+                  <th className="px-6 py-3">Notes</th>
+                  <th className="px-6 py-3">Submitted</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((submission) => {
+                  const student = submission.student;
+                  const name = student
+                    ? `${student.first_name} ${student.last_name}`.trim()
+                    : 'Student';
+                  return (
+                    <tr key={submission.id} className="border-b border-gray-50 last:border-0">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
+                            alt={name}
+                            className="h-9 w-9 rounded-lg object-cover border border-gray-100"
+                          />
+                          <div className="leading-tight">
+                            <p className="text-sm font-bold text-gray-900">{name}</p>
+                            <p className="text-xs text-gray-400">{student?.email ?? ''}</p>
+                          </div>
+                        </div>
+                      </td>
+                      {role === 'SUPER_ADMIN' && (
+                        <td className="px-6 py-4 text-sm text-gray-600">
+                          {orgNameById.get(submission.organization_id) ?? '—'}
+                        </td>
+                      )}
+                      <td className="px-6 py-4 text-sm text-gray-600">
+                        {student?.cohort || '—'}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-700">
+                        {submissionSummary(submission.marks_json)}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-500 max-w-[220px] truncate">
+                        {submission.notes || '—'}
+                      </td>
+                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
+                        {formatWhen(submission.submitted_at)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {hasSubmitButton && students.length === 0 && (
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 text-sm text-blue-800">
+          <p className="font-bold mb-1">No students yet</p>
+          <p className="text-blue-700">
+            {role === 'ORG_ADMIN'
+              ? 'Add students individually or import a CSV from the Students page to start collecting updates.'
+              : 'Once your organization admin assigns students to you, they will appear here.'}
+          </p>
+        </div>
+      )}
     </div>
   );
 };

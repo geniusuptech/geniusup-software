@@ -1,0 +1,592 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  GraduationCap,
+  UserPlus,
+  KeyRound,
+  UserX,
+  X,
+  Loader2,
+  Copy,
+  CheckCircle2,
+  AlertTriangle,
+  Users,
+} from 'lucide-react';
+import { StatCard } from '../components/common/StatCard';
+import { AlertBanner } from '../components/common/AlertBanner';
+import { useAuth } from '../services/authService';
+import { supabase } from '../services/supabase';
+import {
+  getGlobalCoordinators,
+  getGlobalStudents,
+  refreshCoordinators,
+  refreshStudents,
+  subscribeToCoordinators,
+  subscribeToStudents,
+} from '../utils/globalState';
+import type { Profile, StudentWithCoordinator } from '../types';
+
+interface Credentials {
+  email: string;
+  temp_password: string;
+  login_url: string;
+  title: string;
+}
+
+async function extractFunctionError(error: unknown, data: unknown): Promise<string> {
+  if (data && typeof data === 'object' && 'error' in data && (data as { error?: string }).error) {
+    return String((data as { error: string }).error);
+  }
+  if (error) {
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const parsed = await ctx.json();
+        if (parsed?.error) return String(parsed.error);
+      }
+    } catch {
+      // ignore
+    }
+    return error instanceof Error ? error.message : 'Request failed';
+  }
+  return 'Request failed';
+}
+
+function statusBadge(status: Profile['status']) {
+  if (status === 'ACTIVE') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-[10px] font-black uppercase tracking-wide">
+        <CheckCircle2 size={12} /> Active
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100 text-gray-500 text-[10px] font-black uppercase tracking-wide">
+      <AlertTriangle size={12} /> {status === 'DISABLED' ? 'Disabled' : status}
+    </span>
+  );
+}
+
+export const CoordinatorsPage: React.FC = () => {
+  const { organization } = useAuth();
+
+  const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
+  const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
+  const [alert, setAlert] = useState<string | null>(null);
+  const alertTimer = useRef<number | null>(null);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState({ first_name: '', last_name: '', email: '' });
+  const [addError, setAddError] = useState('');
+  const [addSaving, setAddSaving] = useState(false);
+
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [disableTarget, setDisableTarget] = useState<Profile | null>(null);
+  const [reassignTo, setReassignTo] = useState('');
+  const [disableError, setDisableError] = useState('');
+  const [disabling, setDisabling] = useState(false);
+
+  useEffect(() => subscribeToCoordinators(setCoordinators), []);
+  useEffect(() => subscribeToStudents(setStudents), []);
+  useEffect(
+    () => () => {
+      if (alertTimer.current) window.clearTimeout(alertTimer.current);
+    },
+    [],
+  );
+
+  const notify = (msg: string) => {
+    setAlert(msg);
+    if (alertTimer.current) window.clearTimeout(alertTimer.current);
+    alertTimer.current = window.setTimeout(() => setAlert(null), 5000);
+  };
+
+  const studentCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    students.forEach((student) => {
+      if (student.coordinator_id) {
+        map.set(student.coordinator_id, (map.get(student.coordinator_id) ?? 0) + 1);
+      }
+    });
+    return map;
+  }, [students]);
+
+  const activeCoordinators = useMemo(
+    () => coordinators.filter((c) => c.status === 'ACTIVE'),
+    [coordinators],
+  );
+
+  const loginUrl = `${window.location.origin}/?org=${encodeURIComponent(organization?.slug ?? '')}`;
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(`${label} copied.`);
+    } catch {
+      window.prompt(`Copy ${label}:`, text);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddError('');
+    if (!addForm.first_name.trim() || !addForm.last_name.trim() || !addForm.email.trim()) {
+      setAddError('First name, last name and email are required.');
+      return;
+    }
+    setAddSaving(true);
+    const { data, error } = await supabase.functions.invoke('manage-coordinators', {
+      body: {
+        action: 'create',
+        first_name: addForm.first_name,
+        last_name: addForm.last_name,
+        email: addForm.email,
+        origin: window.location.origin,
+      },
+    });
+    setAddSaving(false);
+    if (error || data?.error || !data?.credentials) {
+      setAddError(await extractFunctionError(error, data));
+      return;
+    }
+    setAddOpen(false);
+    setAddForm({ first_name: '', last_name: '', email: '' });
+    setCredentials({
+      title: 'Coordinator Created',
+      email: data.credentials.email,
+      temp_password: data.credentials.temp_password,
+      login_url: data.credentials.login_url || loginUrl,
+    });
+    await refreshCoordinators();
+  };
+
+  const handleResetPassword = async (coordinator: Profile) => {
+    if (
+      !window.confirm(
+        `Generate a new temporary password for ${coordinator.first_name} ${coordinator.last_name}?`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(coordinator.id);
+    const { data, error } = await supabase.functions.invoke('manage-coordinators', {
+      body: { action: 'reset_password', coordinator_id: coordinator.id },
+    });
+    setBusyId(null);
+    if (error || data?.error || !data?.temp_password) {
+      notify(await extractFunctionError(error, data));
+      return;
+    }
+    setCredentials({
+      title: 'Password Reset',
+      email: data.email ?? coordinator.email,
+      temp_password: data.temp_password,
+      login_url: loginUrl,
+    });
+    await refreshCoordinators();
+  };
+
+  const handleDisable = async () => {
+    if (!disableTarget) return;
+    setDisableError('');
+    setDisabling(true);
+    const { data, error } = await supabase.functions.invoke('manage-coordinators', {
+      body: {
+        action: 'disable',
+        coordinator_id: disableTarget.id,
+        reassign_to_coordinator_id: reassignTo || null,
+      },
+    });
+    setDisabling(false);
+    if (error || data?.error) {
+      setDisableError(await extractFunctionError(error, data));
+      return;
+    }
+    const reassigned = data?.reassigned_students ?? 0;
+    setDisableTarget(null);
+    setReassignTo('');
+    await refreshCoordinators();
+    await refreshStudents();
+    notify(
+      reassigned > 0
+        ? `Coordinator disabled. ${reassigned} student${reassigned === 1 ? '' : 's'} reassigned.`
+        : 'Coordinator disabled.',
+    );
+  };
+
+  const credentialMessage = credentials
+    ? `${credentials.title}\nEmail: ${credentials.email}\nTemporary password: ${credentials.temp_password}\nLogin: ${credentials.login_url}`
+    : '';
+
+  return (
+    <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
+      {alert && <AlertBanner message={alert} />}
+
+      {/* Add Coordinator Modal */}
+      {addOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-blue-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  Add Coordinator
+                </h3>
+              </div>
+              <button
+                onClick={() => setAddOpen(false)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleCreate} className="p-6 space-y-4">
+              {addError && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-2.5 rounded-xl">
+                  {addError}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    value={addForm.first_name}
+                    onChange={(e) => setAddForm({ ...addForm, first_name: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={addForm.last_name}
+                    onChange={(e) => setAddForm({ ...addForm, last_name: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={addForm.email}
+                  onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                />
+              </div>
+              <p className="text-xs text-gray-500">
+                A temporary password will be generated. The coordinator must change it on first login.
+              </p>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addSaving}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 flex items-center gap-2"
+                >
+                  {addSaving && <Loader2 size={16} className="animate-spin" />}
+                  Create Coordinator
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Credentials Modal */}
+      {credentials && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-green-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  {credentials.title}
+                </h3>
+              </div>
+              <button
+                onClick={() => setCredentials(null)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="bg-blue-50 border border-blue-100 text-blue-800 text-xs font-medium px-4 py-3 rounded-xl">
+                Share these credentials securely. The temporary password must be changed on first login.
+              </div>
+              <div className="space-y-3">
+                <div className="bg-gray-50 rounded-xl p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Email</p>
+                    <p className="text-sm font-bold text-gray-900 truncate">{credentials.email}</p>
+                  </div>
+                  <button
+                    onClick={() => void copyText(credentials.email, 'Email')}
+                    className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-white transition-colors"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+                <div className="bg-gray-50 rounded-xl p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                      Temporary Password
+                    </p>
+                    <p className="text-sm font-mono font-bold text-gray-900 break-all">
+                      {credentials.temp_password}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => void copyText(credentials.temp_password, 'Password')}
+                    className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-white transition-colors"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+                <div className="bg-gray-50 rounded-xl p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Login URL</p>
+                    <p className="text-xs font-semibold text-gray-700 break-all">
+                      {credentials.login_url}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => void copyText(credentials.login_url, 'Login URL')}
+                    className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-white transition-colors"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => void copyText(credentialMessage, 'Credentials')}
+                  className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 flex items-center justify-center gap-2"
+                >
+                  <Copy size={16} /> Copy all
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(credentialMessage)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 py-2.5 rounded-xl bg-green-600 text-white text-sm font-bold hover:bg-green-700 flex items-center justify-center gap-2"
+                >
+                  Share on WhatsApp
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Disable Modal */}
+      {disableTarget && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-red-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  Disable Coordinator
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setDisableTarget(null);
+                  setDisableError('');
+                }}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              {disableError && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-2.5 rounded-xl">
+                  {disableError}
+                </div>
+              )}
+              <p className="text-sm text-gray-600">
+                Disable{' '}
+                <span className="font-bold text-gray-900">
+                  {disableTarget.first_name} {disableTarget.last_name}
+                </span>
+                ? They will no longer be able to sign in.
+              </p>
+              {(studentCounts.get(disableTarget.id) ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <div className="bg-amber-50 border border-amber-100 text-amber-800 text-xs font-medium px-4 py-3 rounded-xl">
+                    This coordinator has {studentCounts.get(disableTarget.id)} student
+                    {studentCounts.get(disableTarget.id) === 1 ? '' : 's'}. Reassign them so they
+                    aren't orphaned.
+                  </div>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    Reassign students to
+                  </label>
+                  <select
+                    value={reassignTo}
+                    onChange={(e) => setReassignTo(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  >
+                    <option value="">Leave unassigned</option>
+                    {activeCoordinators
+                      .filter((c) => c.id !== disableTarget.id)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.first_name} {c.last_name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDisableTarget(null);
+                    setDisableError('');
+                  }}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={disabling}
+                  onClick={() => void handleDisable()}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700 disabled:opacity-60 flex items-center gap-2"
+                >
+                  {disabling && <Loader2 size={16} className="animate-spin" />}
+                  Disable Coordinator
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Coordinators</h1>
+          <p className="text-gray-500 text-sm mt-0.5">
+            Create coordinator accounts, reset passwords, and reassign students
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setAddOpen(true);
+            setAddError('');
+          }}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
+        >
+          <UserPlus size={16} /> Add Coordinator
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard label="Total Coordinators" value={coordinators.length} icon={GraduationCap} color="blue" />
+        <StatCard label="Active" value={activeCoordinators.length} icon={CheckCircle2} color="green" />
+        <StatCard
+          label="Disabled"
+          value={coordinators.filter((c) => c.status === 'DISABLED').length}
+          icon={UserX}
+          color="red"
+        />
+        <StatCard label="Students Assigned" value={students.filter((s) => s.coordinator_id).length} icon={Users} color="purple" />
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        {coordinators.length === 0 ? (
+          <div className="px-6 py-16 text-center text-gray-400 text-sm font-medium">
+            No coordinators yet. Add one to start assigning students.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                  <th className="px-6 py-3">Coordinator</th>
+                  <th className="px-6 py-3">Email</th>
+                  <th className="px-6 py-3">Students</th>
+                  <th className="px-6 py-3">Status</th>
+                  <th className="px-6 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {coordinators.map((coordinator) => {
+                  const name = `${coordinator.first_name} ${coordinator.last_name}`.trim();
+                  return (
+                    <tr
+                      key={coordinator.id}
+                      className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
+                    >
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
+                            alt={name}
+                            className="h-9 w-9 rounded-lg object-cover border border-gray-100"
+                          />
+                          <p className="text-sm font-bold text-gray-900">{name}</p>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-600">{coordinator.email}</td>
+                      <td className="px-6 py-4 text-sm font-bold text-gray-900">
+                        {studentCounts.get(coordinator.id) ?? 0}
+                      </td>
+                      <td className="px-6 py-4">{statusBadge(coordinator.status)}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => void handleResetPassword(coordinator)}
+                            disabled={busyId === coordinator.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                          >
+                            {busyId === coordinator.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <KeyRound size={14} />
+                            )}
+                            Reset Password
+                          </button>
+                          {coordinator.status === 'ACTIVE' && (
+                            <button
+                              onClick={() => {
+                                setDisableTarget(coordinator);
+                                setReassignTo('');
+                                setDisableError('');
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-600 border border-red-100 hover:bg-red-50 transition-colors"
+                            >
+                              <UserX size={14} />
+                              Disable
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

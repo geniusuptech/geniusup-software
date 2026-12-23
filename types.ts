@@ -215,3 +215,118 @@ export interface SupportLog {
   partnerId?: string;
   partnerName?: string;
 }
+
+// ============================================================================
+// Multi-tenant domain (Supabase)
+// ============================================================================
+export type UserRole = 'SUPER_ADMIN' | 'ORG_ADMIN' | 'COORDINATOR';
+export type MembershipStatus = 'ACTIVE' | 'INVITED' | 'DISABLED';
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Profile {
+  id: string;
+  organization_id: string | null;
+  role: UserRole;
+  first_name: string;
+  last_name: string;
+  email: string;
+  must_change_password: boolean;
+  status: MembershipStatus;
+  created_at: string;
+}
+
+export interface StudentRecord {
+  id: string;
+  organization_id: string;
+  coordinator_id: string | null;
+  first_name: string;
+  last_name: string;
+  email: string;
+  cohort: string | null;
+  submission_token: string;
+  token_expires_at: string | null;
+  last_reminder_sent_at: string | null;
+  created_at: string;
+}
+
+export interface StudentWithCoordinator extends StudentRecord {
+  coordinator?: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+  } | null;
+}
+
+export interface StudentSubmission {
+  id: string;
+  organization_id: string;
+  student_id: string;
+  submitted_by_token: boolean;
+  marks_json: Record<string, unknown>;
+  notes: string | null;
+  submitted_at: string;
+}
+
+export interface SubmissionWithStudent extends StudentSubmission {
+  student?: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    cohort: string | null;
+    coordinator_id: string | null;
+  } | null;
+}
+
+export interface OrgMatrixRow extends Organization {
+  admin_name: string | null;
+  admin_email: string | null;
+  coordinator_count: number;
+  student_count: number;
+}
+
+export interface CsvImportBatch {
+  id: string;
+  import_type: 'ORGANIZATIONS' | 'STUDENTS';
+  organization_id: string | null;
+  uploaded_by: string | null;
+  total_rows: number;
+  matched_rows: number;
+  failed_rows: number;
+  created_at: string;
+}
+
+export interface OrgOnboardingRow {
+  org_name: string;
+  org_slug: string;
+  logo_url?: string;
+  admin_first_name: string;
+  admin_last_name: string;
+  admin_email: string;
+}
+
+export interface OnboardedCredential {
+  org_name: string;
+  slug: string;
+  email: string;
+  temp_password: string;
+  login_url: string;
+}
+
+export interface StudentImportRow {
+  first_name: string;
+  last_name: string;
+  email: string;
+  cohort?: string;
+  coordinator_first_name?: string;
+  coordinator_last_name?: string;
+}
