@@ -100,7 +100,7 @@ export const LoginPage: React.FC = () => {
         <div className="bg-white rounded-[2rem] sm:rounded-[2.5rem] shadow-[0_40px_100px_-24px_rgba(0,0,0,0.55)] border border-white/50 overflow-hidden">
           <div className="grid md:grid-cols-[1.05fr_1fr]">
             {/* Left brand panel */}
-            <div className="relative hidden md:flex flex-col justify-between bg-gradient-to-br from-[#1E71B8] via-[#2a86d4] to-[#155c95] p-10 overflow-hidden">
+            <div className="relative hidden md:flex flex-col items-center justify-center bg-gradient-to-br from-[#1E71B8] via-[#2a86d4] to-[#155c95] p-10 overflow-hidden">
               <div
                 className="absolute inset-0 opacity-[0.12]"
                 style={{
@@ -110,48 +110,37 @@ export const LoginPage: React.FC = () => {
                 }}
               />
               <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4, duration: 0.6 }}
-                className="relative flex items-center gap-3"
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.35, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                className="relative flex flex-col items-center"
               >
-                <img
-                  src="/logo.png"
-                  alt="GeniusUp"
-                  className="h-auto max-h-10 w-auto max-w-[160px] object-contain bg-white rounded-xl px-3 py-1.5"
-                />
-              </motion.div>
-
-              <div className="relative space-y-4">
-                <motion.h2
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.5, duration: 0.6 }}
-                  className="text-3xl font-black text-white leading-tight tracking-tight"
-                >
-                  {branding ? branding.name : 'GeniusUp'}
-                </motion.h2>
+                {branding?.logo_url ? (
+                  <motion.img
+                    src={branding.logo_url}
+                    alt={branding.name}
+                    animate={{ y: [0, -12, 0], rotate: [0, 1.5, 0, -1.5, 0] }}
+                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="h-auto max-h-28 w-auto max-w-[280px] object-contain drop-shadow-2xl"
+                  />
+                ) : (
+                  <motion.img
+                    src="/logo.png"
+                    alt="GeniusUp"
+                    animate={{ y: [0, -12, 0], rotate: [0, 1.5, 0, -1.5, 0] }}
+                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="h-auto max-h-28 w-auto max-w-[280px] object-contain drop-shadow-2xl"
+                  />
+                )}
                 <motion.p
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  transition={{ delay: 0.65 }}
-                  className="text-sm text-white/70 leading-relaxed"
+                  transition={{ delay: 0.7 }}
+                  className="mt-8 text-sm font-semibold text-white/60 tracking-wide"
                 >
-                  {branding
-                    ? 'Student wellness & performance tracking for your organization.'
-                    : 'Student wellness & performance tracking system.'}
+                  {branding ? branding.name : 'Student wellness & performance tracking'}
                 </motion.p>
-              </div>
-
-              <div className="relative">
-                {branding?.logo_url && (
-                  <img
-                    src={branding.logo_url}
-                    alt={branding.name}
-                    className="h-auto max-h-14 w-auto max-w-[220px] object-contain rounded-xl bg-white/95 px-3 py-1.5"
-                  />
-                )}
-              </div>
+              </motion.div>
             </div>
 
             {/* Right form panel */}
