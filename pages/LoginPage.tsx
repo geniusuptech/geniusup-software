@@ -115,23 +115,25 @@ export const LoginPage: React.FC = () => {
                 transition={{ delay: 0.35, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
                 className="relative flex flex-col items-center"
               >
-                {branding?.logo_url ? (
-                  <motion.img
-                    src={branding.logo_url}
-                    alt={branding.name}
-                    animate={{ y: [0, -12, 0], rotate: [0, 1.5, 0, -1.5, 0] }}
-                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                    className="h-auto max-h-28 w-auto max-w-[280px] object-contain drop-shadow-2xl"
-                  />
-                ) : (
-                  <motion.img
-                    src="/logo.png"
-                    alt="GeniusUp"
-                    animate={{ y: [0, -12, 0], rotate: [0, 1.5, 0, -1.5, 0] }}
-                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                    className="h-auto max-h-28 w-auto max-w-[280px] object-contain drop-shadow-2xl"
-                  />
-                )}
+                <motion.div
+                  animate={{ y: [0, -12, 0], rotate: [0, 1.5, 0, -1.5, 0] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                  className="bg-white rounded-[2rem] px-10 py-8 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.4)]"
+                >
+                  {branding?.logo_url ? (
+                    <img
+                      src={branding.logo_url}
+                      alt={branding.name}
+                      className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
+                    />
+                  ) : (
+                    <img
+                      src="/logo.png"
+                      alt="GeniusUp"
+                      className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
+                    />
+                  )}
+                </motion.div>
                 <motion.p
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
