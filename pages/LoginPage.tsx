@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { resolveLoginBranding, useAuth, type OrgBranding } from '../services/authService';
 
@@ -118,11 +118,11 @@ export const LoginPage: React.FC = () => {
                 <img
                   src="/logo.png"
                   alt="GeniusUp"
-                  className="h-9 w-auto object-contain bg-white rounded-xl px-3 py-1.5"
+                  className="h-auto max-h-10 w-auto max-w-[160px] object-contain bg-white rounded-xl px-3 py-1.5"
                 />
               </motion.div>
 
-              <div className="relative space-y-5">
+              <div className="relative space-y-4">
                 <motion.h2
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -130,28 +130,17 @@ export const LoginPage: React.FC = () => {
                   className="text-3xl font-black text-white leading-tight tracking-tight"
                 >
                   {branding ? branding.name : 'GeniusUp'}
-                  <span className="block text-lg font-semibold text-white/70 mt-1">
-                    {branding ? 'Organization dashboard' : 'Student wellness platform'}
-                  </span>
                 </motion.h2>
                 <motion.p
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.65 }}
-                  className="text-sm text-white/70 leading-relaxed max-w-xs"
+                  className="text-sm text-white/70 leading-relaxed"
                 >
-                  Track student marks, wellness ratings and coordinator performance — all in
-                  one secure workspace.
+                  {branding
+                    ? 'Student wellness & performance tracking for your organization.'
+                    : 'Student wellness & performance tracking system.'}
                 </motion.p>
-                <motion.div
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.75 }}
-                  className="flex items-center gap-2 text-xs font-semibold text-white/80"
-                >
-                  <ShieldCheck size={15} className="text-emerald-300" />
-                  Secure multi-tenant access
-                </motion.div>
               </div>
 
               <div className="relative">
@@ -159,7 +148,7 @@ export const LoginPage: React.FC = () => {
                   <img
                     src={branding.logo_url}
                     alt={branding.name}
-                    className="h-12 w-auto object-contain rounded-xl bg-white/95 px-3 py-1.5"
+                    className="h-auto max-h-14 w-auto max-w-[220px] object-contain rounded-xl bg-white/95 px-3 py-1.5"
                   />
                 )}
               </div>
@@ -185,13 +174,13 @@ export const LoginPage: React.FC = () => {
                   <img
                     src={branding.logo_url}
                     alt={branding.name}
-                    className="h-14 w-auto max-w-[180px] object-contain rounded-2xl bg-white px-4 py-2 shadow-sm border border-gray-100"
+                    className="h-auto max-h-16 w-auto max-w-[220px] object-contain rounded-2xl bg-white px-4 py-2 shadow-sm border border-gray-100"
                   />
                 ) : (
                   <img
                     src="/logo.png"
                     alt="GeniusUp Logo"
-                    className="h-12 w-auto object-contain"
+                    className="h-auto max-h-12 w-auto max-w-[200px] object-contain"
                   />
                 )}
                 {branding && (
