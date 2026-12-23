@@ -37,6 +37,7 @@ import {
   subscribeToSubmissions,
 } from '../utils/globalState';
 import { downloadCsvTemplate, parseCsvFile } from '../utils/csv';
+import { exportToExcel } from '../utils/exportUtils';
 import type {
   Profile,
   StudentRecord,
@@ -209,6 +210,29 @@ export const StudentsPage: React.FC = () => {
     } else {
       notify('No email was sent.');
     }
+  };
+
+  const handleExportExcel = () => {
+    const rows: any[][] = [
+      ['First Name', 'Last Name', 'Email', 'Cohort', 'Coordinator', 'Last Submission', 'Status'],
+      ...displayedStudents.map((student) => {
+        const latest = latestByStudent.get(student.id);
+        const coordinator = student.coordinator
+          ? `${student.coordinator.first_name} ${student.coordinator.last_name}`.trim()
+          : 'Unassigned';
+        return [
+          student.first_name,
+          student.last_name,
+          student.email,
+          student.cohort ?? '',
+          coordinator,
+          latest ? formatDate(latest.submitted_at) : '—',
+          latest ? 'Submitted' : 'Pending',
+        ];
+      }),
+    ];
+    exportToExcel([{ name: 'Students', data: rows }], 'students-export');
+    notify('Student report exported to Excel.');
   };
 
   const handleDelete = async (student: StudentWithCoordinator) => {
@@ -686,6 +710,13 @@ export const StudentsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex gap-2">
+          <button
+            onClick={handleExportExcel}
+            disabled={displayedStudents.length === 0}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-50"
+          >
+            <Download size={16} /> Export Excel
+          </button>
           {isOrgAdmin && (
             <>
               <button
