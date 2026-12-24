@@ -12,6 +12,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { CoordinatorsPage } from './pages/CoordinatorsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { BillingPage } from './pages/BillingPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SubmitPage } from './pages/SubmitPage';
@@ -27,7 +28,7 @@ const LoadingSpinner = () => (
 );
 
 const ALLOWED_PAGES: Record<UserRole, PageID[]> = {
-  SUPER_ADMIN: ['dashboard', 'organizations', 'settings'],
+  SUPER_ADMIN: ['dashboard', 'organizations', 'billing', 'settings'],
   ORG_ADMIN: ['dashboard', 'students', 'coordinators', 'reports', 'settings'],
   COORDINATOR: ['dashboard', 'students', 'reports', 'settings'],
 };
@@ -90,6 +91,7 @@ const AuthenticatedApp: React.FC = () => {
           {page === 'students' && profile.role !== 'SUPER_ADMIN' && <StudentsPage />}
           {page === 'coordinators' && profile.role === 'ORG_ADMIN' && <CoordinatorsPage />}
           {page === 'reports' && profile.role !== 'SUPER_ADMIN' && <ReportsPage />}
+          {page === 'billing' && profile.role === 'SUPER_ADMIN' && <BillingPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
       </div>

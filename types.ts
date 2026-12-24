@@ -228,6 +228,22 @@ export interface Organization {
   slug: string;
   logo_url: string | null;
   is_active: boolean;
+  monthly_fee_cents?: number;
+  per_student_fee_cents?: number;
+  created_at: string;
+}
+
+export interface Invoice {
+  id: string;
+  organization_id: string;
+  invoice_number: string;
+  period_label: string;
+  amount_cents: number;
+  currency: string;
+  status: 'DRAFT' | 'SENT' | 'PAID' | 'OVERDUE';
+  issued_at: string;
+  due_at: string | null;
+  notes: string | null;
   created_at: string;
 }
 

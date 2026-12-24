@@ -7,11 +7,12 @@ import {
   GraduationCap,
   Building2,
   BarChart3,
+  Receipt,
 } from 'lucide-react';
 import type { UserRole } from '../../types';
 import { useAuth } from '../../services/authService';
 
-export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'settings';
+export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'billing' | 'settings';
 
 interface NavItem {
   label: string;
@@ -23,6 +24,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   SUPER_ADMIN: [
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
     { label: 'Organizations', icon: Building2, id: 'organizations' },
+    { label: 'Billing', icon: Receipt, id: 'billing' },
     { label: 'Settings', icon: Settings, id: 'settings' },
   ],
   ORG_ADMIN: [

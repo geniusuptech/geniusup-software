@@ -1,0 +1,396 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Building2, Download, FileText, Loader2, Receipt, Save } from 'lucide-react';
+import { StatCard } from '../components/common/StatCard';
+import { AlertBanner } from '../components/common/AlertBanner';
+import { supabase } from '../services/supabase';
+import {
+  getGlobalOrganizations,
+  refreshOrganizations,
+  subscribeToOrganizations,
+} from '../utils/globalState';
+import type { Invoice, OrgMatrixRow } from '../types';
+import { jsPDF } from 'jspdf';
+
+const R = (cents?: number) => (cents ?? 0) / 100;
+const fmt = (cents: number) =>
+  `R ${cents.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function monthlyTotal(org: OrgMatrixRow): number {
+  return R(org.monthly_fee_cents) + R(org.per_student_fee_cents) * org.student_count;
+}
+
+function generateInvoicePdf(
+  org: OrgMatrixRow,
+  invoiceNumber: string,
+  periodLabel: string,
+  amountCents: number,
+) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth();
+  const BLUE: [number, number, number] = [30, 113, 184];
+  const GREY: [number, number, number] = [90, 90, 90];
+
+  // Header band
+  doc.setFillColor(...BLUE);
+  doc.rect(0, 0, W, 110, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  doc.text('GENIUSUP', 48, 48);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text('Student Wellness & Performance Platform', 48, 68);
+  doc.setFontSize(26);
+  doc.text('INVOICE', W - 48, 48, { align: 'right' });
+  doc.setFontSize(10);
+  doc.text(invoiceNumber, W - 48, 68, { align: 'right' });
+
+  // Bill to
+  doc.setTextColor(40, 40, 40);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'bold');
+  doc.text('BILL TO', 48, 150);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(12);
+  doc.text(org.name, 48, 168);
+  doc.setFontSize(10);
+  doc.setTextColor(...GREY);
+  doc.text(`Slug: ${org.slug}`, 48, 184);
+  doc.text(`Period: ${periodLabel}`, 48, 198);
+  doc.text(`Issued: ${new Date().toLocaleDateString('en-ZA')}`, 48, 212);
+
+  // Table
+  const y0 = 250;
+  doc.setFillColor(245, 247, 250);
+  doc.rect(48, y0 - 14, W - 96, 22, 'F');
+  doc.setTextColor(90, 90, 90);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'bold');
+  doc.text('DESCRIPTION', 56, y0 + 2);
+  doc.text('AMOUNT', W - 56, y0 + 2, { align: 'right' });
+
+  const rows: [string, string][] = [
+    ['Monthly platform subscription', fmt(R(org.monthly_fee_cents))],
+    [
+      `Per-student licensing × ${org.student_count} students`,
+      fmt(R(org.per_student_fee_cents) * org.student_count),
+    ],
+  ];
+  let y = y0 + 30;
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(40, 40, 40);
+  doc.setFontSize(10);
+  rows.forEach(([label, amount]) => {
+    doc.text(label, 56, y);
+    doc.text(amount, W - 56, y, { align: 'right' });
+    y += 20;
+  });
+
+  // Total
+  doc.setDrawColor(220, 224, 230);
+  doc.line(48, y + 6, W - 48, y + 6);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(...BLUE);
+  doc.text('TOTAL DUE', 56, y + 28);
+  doc.text(fmt(amountCents), W - 56, y + 28, { align: 'right' });
+
+  // Footer
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...GREY);
+  doc.text('Generated with GeniusUp Platform', W / 2, doc.internal.pageSize.getHeight() - 30, {
+    align: 'center',
+  });
+  doc.text('Thank you for partnering with GeniusUp.', W / 2, doc.internal.pageSize.getHeight() - 16, {
+    align: 'center',
+  });
+
+  doc.save(`${invoiceNumber}-${org.slug}.pdf`);
+}
+
+export const BillingPage: React.FC = () => {
+  const [organizations, setOrganizations] = useState<OrgMatrixRow[]>(getGlobalOrganizations());
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [fees, setFees] = useState<Record<string, { monthly: string; perStudent: string }>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [invoicingId, setInvoicingId] = useState<string | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
+
+  const orgNameById = useMemo(() => {
+    const m = new Map<string, string>();
+    organizations.forEach((o) => m.set(o.id, o.name));
+    return m;
+  }, [organizations]);
+
+  const totalMRR = useMemo(
+    () => organizations.reduce((acc, o) => acc + monthlyTotal(o) * 100, 0),
+    [organizations],
+  );
+  const totalCollected = useMemo(
+    () => invoices.filter((i) => i.status === 'PAID').reduce((a, i) => a + i.amount_cents, 0),
+    [invoices],
+  );
+
+  const loadInvoices = async () => {
+    const { data } = await supabase
+      .from('invoices')
+      .select('*')
+      .order('issued_at', { ascending: false })
+      .limit(100);
+    setInvoices((data as Invoice[]) ?? []);
+  };
+
+  useEffect(() => {
+    subscribeToOrganizations(setOrganizations);
+    void loadInvoices();
+    setFees(
+      Object.fromEntries(
+        getGlobalOrganizations().map((o) => [
+          o.id,
+          {
+            monthly: String(R(o.monthly_fee_cents)),
+            perStudent: String(R(o.per_student_fee_cents)),
+          },
+        ]),
+      ),
+    );
+  }, []);
+
+  useEffect(() => {
+    setFees((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        organizations
+          .filter((o) => !(o.id in prev))
+          .map((o) => [
+            o.id,
+            { monthly: String(R(o.monthly_fee_cents)), perStudent: String(R(o.per_student_fee_cents)) },
+          ]),
+      ),
+    }));
+  }, [organizations]);
+
+  const saveFees = async (org: OrgMatrixRow) => {
+    const f = fees[org.id] ?? { monthly: '0', perStudent: '0' };
+    setSavingId(org.id);
+    const { error } = await supabase
+      .from('organizations')
+      .update({
+        monthly_fee_cents: Math.round(Number(f.monthly || 0) * 100),
+        per_student_fee_cents: Math.round(Number(f.perStudent || 0) * 100),
+      })
+      .eq('id', org.id);
+    setSavingId(null);
+    if (error) setAlert(`Could not save fees: ${error.message}`);
+    else {
+      setAlert(null);
+      await refreshOrganizations();
+    }
+  };
+
+  const generateInvoice = async (org: OrgMatrixRow) => {
+    const monthly = Math.round(Number(fees[org.id]?.monthly || R(org.monthly_fee_cents)) * 100);
+    const perStudent = Math.round(
+      Number(fees[org.id]?.perStudent || R(org.per_student_fee_cents)) * 100,
+    );
+    const amount = monthly + perStudent * org.student_count;
+    const now = new Date();
+    const invoiceNumber = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${org.slug.toUpperCase().slice(0, 12)}-${Date.now().toString(36).toUpperCase()}`;
+    const periodLabel = now.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
+
+    setInvoicingId(org.id);
+    const { error } = await supabase.from('invoices').insert({
+      organization_id: org.id,
+      invoice_number: invoiceNumber,
+      period_label: periodLabel,
+      amount_cents: amount,
+      status: 'PAID',
+      notes: `Monthly subscription — ${org.student_count} students`,
+    });
+    setInvoicingId(null);
+    if (error) {
+      setAlert(`Could not create invoice: ${error.message}`);
+      return;
+    }
+    await loadInvoices();
+    generateInvoicePdf(
+      { ...org, monthly_fee_cents: monthly, per_student_fee_cents: perStudent },
+      invoiceNumber,
+      periodLabel,
+      amount,
+    );
+    setAlert(null);
+  };
+
+  const statusBadge = (s: Invoice['status']) => {
+    const map = {
+      PAID: 'bg-green-50 text-green-700',
+      SENT: 'bg-blue-50 text-blue-700',
+      DRAFT: 'bg-gray-50 text-gray-600',
+      OVERDUE: 'bg-red-50 text-red-700',
+    };
+    return map[s];
+  };
+
+  return (
+    <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
+      {alert && <AlertBanner message={alert} />}
+
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Billing &amp; Invoicing</h1>
+        <p className="text-gray-500 text-sm mt-0.5">
+          Set organization pricing and generate invoices
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
+        <StatCard label="Est. Monthly Revenue" value={fmt(totalMRR)} icon={Receipt} color="green" />
+        <StatCard label="Collected (Paid)" value={fmt(totalCollected)} icon={FileText} color="purple" />
+      </div>
+
+      <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-100">
+          <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
+            Organization Pricing
+          </h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Monthly fee + per-student fee (ZAR). Total = fee + per-student × students.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                <th className="px-6 py-3">Organization</th>
+                <th className="px-6 py-3">Students</th>
+                <th className="px-6 py-3">Monthly Fee (R)</th>
+                <th className="px-6 py-3">Per Student (R)</th>
+                <th className="px-6 py-3">Monthly Total</th>
+                <th className="px-6 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {organizations.map((org) => {
+                const f = fees[org.id] ?? { monthly: '0', perStudent: '0' };
+                const total =
+                  Math.round(Number(f.monthly || 0) * 100) +
+                  Math.round(Number(f.perStudent || 0) * 100) * org.student_count;
+                return (
+                  <tr key={org.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        {org.logo_url ? (
+                          <img src={org.logo_url} alt={org.name} className="h-9 w-9 rounded-lg object-contain border border-gray-100 bg-white" />
+                        ) : (
+                          <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm">
+                            {org.name.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="leading-tight">
+                          <p className="text-sm font-bold text-gray-900">{org.name}</p>
+                          <p className="text-xs text-gray-400">{org.slug}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-sm font-bold text-gray-900">{org.student_count}</td>
+                    <td className="px-6 py-4">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={f.monthly}
+                        onChange={(e) =>
+                          setFees((p) => ({ ...p, [org.id]: { ...f, monthly: e.target.value } }))
+                        }
+                        className="w-28 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:bg-white focus:border-blue-500 outline-none"
+                      />
+                    </td>
+                    <td className="px-6 py-4">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={f.perStudent}
+                        onChange={(e) =>
+                          setFees((p) => ({ ...p, [org.id]: { ...f, perStudent: e.target.value } }))
+                        }
+                        className="w-28 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:bg-white focus:border-blue-500 outline-none"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-black text-gray-900">{fmt(total)}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => void saveFees(org)}
+                          disabled={savingId === org.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-600 border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          {savingId === org.id ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                          Save
+                        </button>
+                        <button
+                          onClick={() => void generateInvoice(org)}
+                          disabled={invoicingId === org.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {invoicingId === org.id ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                          Invoice PDF
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-100">
+          <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">Invoice History</h2>
+        </div>
+        {invoices.length === 0 ? (
+          <div className="px-6 py-14 text-center text-gray-400 text-sm font-medium">
+            No invoices yet. Set pricing above and generate your first invoice.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                  <th className="px-6 py-3">Invoice #</th>
+                  <th className="px-6 py-3">Organization</th>
+                  <th className="px-6 py-3">Period</th>
+                  <th className="px-6 py-3">Amount</th>
+                  <th className="px-6 py-3">Status</th>
+                  <th className="px-6 py-3">Issued</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((inv) => (
+                  <tr key={inv.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
+                    <td className="px-6 py-4 text-sm font-bold text-gray-900">{inv.invoice_number}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600">{orgNameById.get(inv.organization_id) ?? '—'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600">{inv.period_label}</td>
+                    <td className="px-6 py-4 text-sm font-black text-gray-900">{fmt(inv.amount_cents)}</td>
+                    <td className="px-6 py-4">
+                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${statusBadge(inv.status)}`}>
+                        {inv.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-xs font-semibold text-gray-500">
+                      {new Date(inv.issued_at).toLocaleDateString('en-ZA')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
