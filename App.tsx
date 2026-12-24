@@ -11,6 +11,7 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { CoordinatorsPage } from './pages/CoordinatorsPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SubmitPage } from './pages/SubmitPage';
@@ -27,8 +28,8 @@ const LoadingSpinner = () => (
 
 const ALLOWED_PAGES: Record<UserRole, PageID[]> = {
   SUPER_ADMIN: ['dashboard', 'organizations', 'settings'],
-  ORG_ADMIN: ['dashboard', 'students', 'coordinators', 'settings'],
-  COORDINATOR: ['dashboard', 'students', 'settings'],
+  ORG_ADMIN: ['dashboard', 'students', 'coordinators', 'reports', 'settings'],
+  COORDINATOR: ['dashboard', 'students', 'reports', 'settings'],
 };
 
 function getPublicSubmitToken(): string | null {
@@ -88,6 +89,7 @@ const AuthenticatedApp: React.FC = () => {
           {page === 'organizations' && profile.role === 'SUPER_ADMIN' && <OrganizationsPage />}
           {page === 'students' && profile.role !== 'SUPER_ADMIN' && <StudentsPage />}
           {page === 'coordinators' && profile.role === 'ORG_ADMIN' && <CoordinatorsPage />}
+          {page === 'reports' && profile.role !== 'SUPER_ADMIN' && <ReportsPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
       </div>

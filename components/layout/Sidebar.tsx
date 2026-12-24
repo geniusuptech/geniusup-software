@@ -6,11 +6,12 @@ import {
   LogOut,
   GraduationCap,
   Building2,
+  BarChart3,
 } from 'lucide-react';
 import type { UserRole } from '../../types';
 import { useAuth } from '../../services/authService';
 
-export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'settings';
+export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'settings';
 
 interface NavItem {
   label: string;
@@ -28,11 +29,13 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
     { label: 'Students', icon: Users, id: 'students' },
     { label: 'Coordinators', icon: GraduationCap, id: 'coordinators' },
+    { label: 'Reports', icon: BarChart3, id: 'reports' },
     { label: 'Settings', icon: Settings, id: 'settings' },
   ],
   COORDINATOR: [
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
     { label: 'My Students', icon: Users, id: 'students' },
+    { label: 'Reports', icon: BarChart3, id: 'reports' },
     { label: 'Settings', icon: Settings, id: 'settings' },
   ],
 };

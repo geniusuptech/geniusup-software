@@ -7,6 +7,9 @@ import {
   GraduationCap,
   FileBarChart,
   ArrowRight,
+  Search,
+  AlertTriangle,
+  TrendingUp,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { useAuth } from '../services/authService';
@@ -21,6 +24,17 @@ import {
   subscribeToStudents,
   subscribeToSubmissions,
 } from '../utils/globalState';
+import {
+  buildPerfRows,
+  cohortBreakdown,
+  riskCounts,
+  averageScore,
+  successRate,
+  RISK_META,
+  RISK_ORDER,
+  riskLabel,
+  type RiskBand,
+} from '../utils/analytics';
 import type {
   OrgMatrixRow,
   Profile,
@@ -59,6 +73,21 @@ function formatWhen(iso: string): string {
   });
 }
 
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const RiskBadge: React.FC<{ band: RiskBand; label?: string }> = ({ band, label }) => (
+  <span
+    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wide ${RISK_META[band].badge}`}
+  >
+    {label ?? RISK_META[band].label}
+  </span>
+);
+
 export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = ({
   onNavigate,
 }) => {
@@ -69,6 +98,9 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
   const [submissions, setSubmissions] = useState<SubmissionWithStudent[]>(getGlobalSubmissions());
   const [organizations, setOrganizations] = useState<OrgMatrixRow[]>(getGlobalOrganizations());
   const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
+  const [search, setSearch] = useState('');
+  const [cohortFilter, setCohortFilter] = useState('All Cohorts');
+  const [riskFilter, setRiskFilter] = useState<'ALL' | RiskBand>('ALL');
 
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(() => subscribeToSubmissions(setSubmissions), []);
@@ -91,6 +123,30 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
     return map;
   }, [organizations]);
 
+  const perfRows = useMemo(() => buildPerfRows(students, submissions), [students, submissions]);
+  const counts = useMemo(() => riskCounts(perfRows), [perfRows]);
+  const cohorts = useMemo(() => cohortBreakdown(perfRows), [perfRows]);
+  const avg = useMemo(() => averageScore(perfRows), [perfRows]);
+  const success = useMemo(() => successRate(perfRows), [perfRows]);
+  const scoredCount = perfRows.filter((r) => r.performance.averageMark !== null).length;
+
+  const cohortOptions = useMemo(
+    () => Array.from(new Set(students.map((s) => s.cohort?.trim() || 'Unassigned'))).sort(),
+    [students],
+  );
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return perfRows.filter((r) => {
+      const name = `${r.student.first_name} ${r.student.last_name}`.toLowerCase();
+      if (q && !name.includes(q) && !(r.student.email ?? '').toLowerCase().includes(q)) return false;
+      const cohort = r.student.cohort?.trim() || 'Unassigned';
+      if (cohortFilter !== 'All Cohorts' && cohort !== cohortFilter) return false;
+      if (riskFilter !== 'ALL' && r.risk !== riskFilter) return false;
+      return true;
+    });
+  }, [perfRows, search, cohortFilter, riskFilter]);
+
   const title =
     role === 'SUPER_ADMIN'
       ? 'Platform Overview'
@@ -107,6 +163,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
 
   const recent = submissions.slice(0, 8);
   const hasSubmitButton = role !== 'SUPER_ADMIN';
+  const isOrgSide = role !== 'SUPER_ADMIN';
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
@@ -125,53 +182,257 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       </div>
 
       {role === 'SUPER_ADMIN' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
-          <StatCard
-            label="Active Organizations"
-            value={organizations.filter((o) => o.is_active).length}
-            icon={CheckCircle2}
-            color="green"
-          />
-          <StatCard
-            label="Students"
-            value={organizations.reduce((acc, o) => acc + o.student_count, 0)}
-            icon={Users}
-            color="purple"
-          />
-          <StatCard
-            label="Coordinators"
-            value={organizations.reduce((acc, o) => acc + o.coordinator_count, 0)}
-            icon={GraduationCap}
-            color="orange"
-          />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard label="Total Students" value={students.length} icon={Users} color="blue" />
-          {role === 'ORG_ADMIN' ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
+            <StatCard
+              label="Active Organizations"
+              value={organizations.filter((o) => o.is_active).length}
+              icon={CheckCircle2}
+              color="green"
+            />
+            <StatCard
+              label="Students"
+              value={organizations.reduce((acc, o) => acc + o.student_count, 0)}
+              icon={Users}
+              color="purple"
+            />
             <StatCard
               label="Coordinators"
-              value={coordinators.filter((c) => c.status === 'ACTIVE').length}
+              value={organizations.reduce((acc, o) => acc + o.coordinator_count, 0)}
               icon={GraduationCap}
-              color="purple"
+              color="orange"
             />
-          ) : (
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard label="Total Students" value={students.length} icon={Users} color="blue" />
             <StatCard
-              label="Updates Received"
-              value={submissions.length}
-              icon={FileBarChart}
+              label="Avg Score"
+              value={avg !== null ? `${avg.toFixed(1)}%` : '—'}
+              icon={TrendingUp}
+              color="green"
+            />
+            <StatCard
+              label="At Risk + Critical"
+              value={counts.AT_RISK + counts.CRITICAL}
+              icon={AlertTriangle}
+              color="orange"
+            />
+            <StatCard
+              label="Success Rate"
+              value={success !== null ? `${success.toFixed(0)}%` : '—'}
+              icon={CheckCircle2}
               color="purple"
             />
-          )}
-          <StatCard
-            label="Students Submitted"
-            value={students.filter((s) => submittedStudentIds.has(s.id)).length}
-            icon={CheckCircle2}
-            color="green"
-          />
-          <StatCard label="Awaiting Update" value={pendingStudents} icon={Clock} color="orange" />
-        </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+              <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">
+                Risk Distribution
+              </h3>
+              <div className="space-y-3">
+                {RISK_ORDER.map((band) => {
+                  const c = counts[band];
+                  const pct = students.length ? (c / students.length) * 100 : 0;
+                  return (
+                    <div key={band}>
+                      <div className="flex justify-between text-xs font-bold mb-1">
+                        <span className="text-gray-700">{RISK_META[band].label}</span>
+                        <span className="text-gray-500">
+                          {c} · {pct.toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                        <div
+                          className={`h-full ${RISK_META[band].bar} transition-all`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-gray-400 mt-4">
+                Based on average mark: Safe ≥70 · At Risk 50–69 · Critical &lt;50
+              </p>
+            </div>
+
+            <div className="lg:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+              <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">
+                Category Breakdown
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {RISK_ORDER.map((band) => (
+                  <div key={band} className={`rounded-xl p-4 ${RISK_META[band].badge}`}>
+                    <p className="text-2xl font-black">{counts[band]}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-wide mt-0.5">
+                      {RISK_META[band].label}
+                    </p>
+                    <p className="text-[10px] opacity-70 mt-0.5">{RISK_META[band].description}</p>
+                  </div>
+                ))}
+              </div>
+              {cohorts.length > 0 && (
+                <div className="mt-5 border-t border-gray-100 pt-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
+                    By Cohort
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {cohorts.slice(0, 6).map((c) => (
+                      <span
+                        key={c.cohort}
+                        className="px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 text-xs font-bold text-gray-700"
+                      >
+                        {c.cohort} · {c.students} students
+                        {c.avgScore !== null ? ` · ${c.avgScore.toFixed(0)}%` : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row md:items-center gap-3">
+              <div className="flex-1">
+                <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
+                  Students Overview
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {filteredRows.length} of {students.length} students
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search name or email..."
+                    className="pl-8 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm w-52 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+                <select
+                  value={cohortFilter}
+                  onChange={(e) => setCohortFilter(e.target.value)}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium"
+                >
+                  <option value="All Cohorts">All Cohorts</option>
+                  {cohortOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={riskFilter}
+                  onChange={(e) => setRiskFilter(e.target.value as 'ALL' | RiskBand)}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium"
+                >
+                  <option value="ALL">All Risk Levels</option>
+                  {RISK_ORDER.map((b) => (
+                    <option key={b} value={b}>
+                      {RISK_META[b].label}
+                    </option>
+                  ))}
+                </select>
+                {(search || cohortFilter !== 'All Cohorts' || riskFilter !== 'ALL') && (
+                  <button
+                    onClick={() => {
+                      setSearch('');
+                      setCohortFilter('All Cohorts');
+                      setRiskFilter('ALL');
+                    }}
+                    className="px-3 py-2 text-xs font-bold text-gray-500 hover:text-gray-800"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredRows.length === 0 ? (
+              <div className="px-6 py-14 text-center text-gray-400 text-sm font-medium">
+                {students.length === 0
+                  ? 'No students yet.'
+                  : 'No students match the current filters.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                      <th className="px-6 py-3">Student</th>
+                      {role === 'ORG_ADMIN' && <th className="px-6 py-3">Coordinator</th>}
+                      <th className="px-6 py-3">Cohort</th>
+                      <th className="px-6 py-3">Avg Score</th>
+                      <th className="px-6 py-3">Risk Level</th>
+                      <th className="px-6 py-3">Last Activity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRows.map((row) => {
+                      const name = `${row.student.first_name} ${row.student.last_name}`.trim();
+                      const coord = row.student.coordinator;
+                      return (
+                        <tr
+                          key={row.student.id}
+                          className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
+                        >
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              <img
+                                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
+                                alt={name}
+                                className="h-9 w-9 rounded-lg object-cover border border-gray-100"
+                              />
+                              <div className="leading-tight">
+                                <p className="text-sm font-bold text-gray-900">{name}</p>
+                                <p className="text-xs text-gray-400">{row.student.email}</p>
+                              </div>
+                            </div>
+                          </td>
+                          {role === 'ORG_ADMIN' && (
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              {coord ? `${coord.first_name} ${coord.last_name}`.trim() : '—'}
+                            </td>
+                          )}
+                          <td className="px-6 py-4 text-sm text-gray-600">
+                            {row.student.cohort || '—'}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="text-sm font-black text-gray-900">
+                              {row.performance.averageMark !== null
+                                ? `${row.performance.averageMark.toFixed(1)}%`
+                                : '—'}
+                            </span>
+                            {row.performance.averageMark !== null && (
+                              <span className="block text-[10px] font-bold text-gray-400 uppercase">
+                                {riskLabel(row.performance.averageMark)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4">
+                            <RiskBadge band={row.risk} />
+                          </td>
+                          <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
+                            {formatDate(row.performance.lastMarkDate)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
@@ -254,7 +515,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
         )}
       </div>
 
-      {hasSubmitButton && students.length === 0 && (
+      {isOrgSide && students.length === 0 && (
         <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 text-sm text-blue-800">
           <p className="font-bold mb-1">No students yet</p>
           <p className="text-blue-700">
@@ -262,6 +523,12 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               ? 'Add students individually or import a CSV from the Students page to start collecting updates.'
               : 'Once your organization admin assigns students to you, they will appear here.'}
           </p>
+        </div>
+      )}
+
+      {isOrgSide && scoredCount === 0 && students.length > 0 && (
+        <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-xs text-amber-800 font-medium">
+          No marks submitted yet — risk scores and averages appear once students submit updates.
         </div>
       )}
     </div>
