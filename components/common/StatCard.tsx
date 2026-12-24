@@ -45,7 +45,7 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, co
 
   return (
     <div
-      className={`group bg-white p-5 rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 hover:border-gray-200 transition-all duration-200 ${styles.glow} ${animate ? 'animate-pulse' : ''}`}
+      className={`group bg-gradient-to-b from-white to-slate-50/60 p-5 rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 hover:border-gray-200 transition-all duration-200 animate-slide-up ${styles.glow} ${animate ? 'animate-pulse' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

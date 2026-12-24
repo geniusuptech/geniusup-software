@@ -999,7 +999,7 @@ export const OrganizationsPage: React.FC = () => {
         <StatCard label="Coordinators" value={stats.coordinators} icon={GraduationCap} color="orange" />
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         {organizations.length === 0 ? (
           <div className="px-6 py-16 text-center text-gray-400 text-sm font-medium">
             No organizations yet. Import a CSV to onboard your first organization.

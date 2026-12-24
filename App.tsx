@@ -73,7 +73,7 @@ const AuthenticatedApp: React.FC = () => {
   const page: PageID = allowed.includes(activePage) ? activePage : 'dashboard';
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex">
+    <div className="min-h-screen bg-gradient-to-br from-[#eef4fb] via-[#F9FAFB] to-[#e6eff8] flex">
       <Sidebar
         activePage={page}
         onNavigate={setActivePage}
@@ -84,7 +84,7 @@ const AuthenticatedApp: React.FC = () => {
       <div className="flex-1 ml-64 flex flex-col min-h-screen">
         <Header />
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto animate-slide-up">
           {page === 'dashboard' && <DashboardPage onNavigate={setActivePage} />}
           {page === 'organizations' && profile.role === 'SUPER_ADMIN' && <OrganizationsPage />}
           {page === 'students' && profile.role !== 'SUPER_ADMIN' && <StudentsPage />}

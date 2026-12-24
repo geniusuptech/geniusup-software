@@ -230,7 +230,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm p-5">
               <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">
                 Risk Distribution
               </h3>
@@ -261,7 +261,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               </p>
             </div>
 
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="lg:col-span-2 bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm p-5">
               <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">
                 Category Breakdown
               </h3>
@@ -297,7 +297,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row md:items-center gap-3">
               <div className="flex-1">
                 <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
@@ -435,7 +435,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
         </>
       )}
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">

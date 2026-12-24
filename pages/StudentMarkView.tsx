@@ -125,7 +125,7 @@ export const StudentMarkView: React.FC<StudentMarkViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-gray-100">
               <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Subject Marks</h4>
               {perf.subjects.length === 0 ? (
