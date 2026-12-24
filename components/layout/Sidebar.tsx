@@ -54,49 +54,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
   role,
 }) => {
   const navItems = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.COORDINATOR;
-  const { organization } = useAuth();
+  const { organization, profile } = useAuth();
 
   return (
-    <div className="w-64 bg-white border-r border-gray-200 h-screen fixed left-0 top-0 flex flex-col z-10">
-      <div className="p-6 pb-4">
-        <div className="flex items-center gap-2">
+    <div className="w-64 h-screen fixed left-0 top-0 flex flex-col z-10 bg-gradient-to-b from-[#0b2f57] via-[#12507f] to-[#1E71B8] text-white overflow-hidden">
+      {/* Platform brand */}
+      <div className="p-5 pb-4">
+        <div className="bg-white rounded-2xl px-4 py-3 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)] flex items-center justify-center">
           <img
             src="/logo.png"
             alt="GeniusUp"
-            className="h-10 w-auto object-contain"
+            className="h-9 w-auto max-w-full object-contain"
             onError={(e) => {
               e.currentTarget.style.display = 'none';
               e.currentTarget.nextElementSibling?.classList.remove('hidden');
             }}
           />
-          <div className="hidden bg-gray-900 text-white font-black text-xl px-2 py-1 rounded-sm tracking-tighter">
+          <div className="hidden text-gray-900 font-black text-xl tracking-tighter">
             GENIUS<span className="font-light">UP</span>
           </div>
         </div>
-        {organization && (
-          <div className="mt-4 flex items-center gap-3 pl-1">
+        <p className="text-center text-[10px] font-semibold text-white/50 mt-2 tracking-wide">
+          Student wellness &amp; performance
+        </p>
+      </div>
+
+      {/* Organization identity */}
+      {organization && (
+        <div className="px-5 pb-4">
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/50 mb-2">
+            Organization
+          </p>
+          <div className="bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl p-3 flex items-center gap-3">
             {organization.logo_url ? (
               <img
                 src={organization.logo_url}
                 alt={organization.name}
-                className="h-9 w-9 rounded-xl object-contain border border-gray-100 bg-white shrink-0"
+                className="h-10 w-auto max-w-[90px] object-contain rounded-lg bg-white/90 px-1.5 py-1 shrink-0"
               />
             ) : (
-              <div className="h-9 w-9 rounded-xl bg-[#EAF3FB] text-[#1E71B8] flex items-center justify-center font-black text-xs shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center font-black text-sm shrink-0">
                 {organization.name.slice(0, 2).toUpperCase()}
               </div>
             )}
             <div className="leading-tight min-w-0">
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                Organization
+              <p className="text-sm font-bold truncate">{organization.name}</p>
+              <p className="text-[10px] text-white/50 font-medium truncate">
+                {organization.slug}
               </p>
-              <p className="text-sm font-bold text-gray-800 truncate">{organization.name}</p>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <nav className="flex-1 px-4 space-y-1">
+      {/* Navigation */}
+      <nav className="flex-1 px-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const isActive = item.id === activePage;
 
@@ -104,30 +116,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={item.label}
               onClick={() => onNavigate(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors ${
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-all ${
                 isActive
-                  ? 'bg-blue-50 text-blue-600'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  ? 'bg-white text-[#12507f] shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]'
+                  : 'text-white/70 hover:bg-white/10 hover:text-white'
               }`}
             >
               <item.icon
-                size={20}
-                className={isActive ? 'text-blue-600' : 'text-gray-400'}
+                size={19}
+                className={isActive ? 'text-[#12507f]' : 'text-white/50'}
               />
-              <span className={isActive ? 'font-bold' : ''}>{item.label}</span>
+              <span>{item.label}</span>
+              {isActive && (
+                <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#1E71B8]" />
+              )}
             </button>
           );
         })}
       </nav>
 
-      <div className="p-4 border-t border-gray-100">
+      {/* User + sign out */}
+      <div className="p-4 border-t border-white/10">
+        {profile && (
+          <div className="mb-3 px-2">
+            <p className="text-xs font-bold truncate">
+              {profile.first_name} {profile.last_name}
+            </p>
+            <p className="text-[10px] text-white/50 truncate">{profile.email}</p>
+          </div>
+        )}
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-black text-red-400 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all uppercase tracking-widest"
+          className="w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-bold text-white/70 hover:bg-white/10 hover:text-white rounded-xl transition-all"
         >
-          <LogOut size={20} />
+          <LogOut size={19} />
           <span>Sign Out</span>
         </button>
+        <p className="text-center text-[9px] text-white/30 mt-3 tracking-wide">
+          Powered by GeniusUp Platform
+        </p>
       </div>
     </div>
   );
