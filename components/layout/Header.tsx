@@ -31,7 +31,7 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 sticky top-0 z-10 gap-6">
+    <header className="h-16 bg-white/80 backdrop-blur-md border-b border-gray-200/70 flex items-center justify-between px-8 sticky top-0 z-10 gap-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
       <div className="flex items-center gap-3 min-w-0">
         {organization ? (
           <>
@@ -39,7 +39,7 @@ export const Header: React.FC = () => {
               <img
                 src={organization.logo_url}
                 alt={organization.name}
-                className="h-9 w-9 rounded-lg object-contain border border-gray-100 bg-white"
+                className="h-9 w-auto max-w-[140px] object-contain rounded-xl border border-gray-100 bg-white px-1.5 py-1"
               />
             ) : (
               <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm">
