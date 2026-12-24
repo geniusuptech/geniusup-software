@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Copy,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
@@ -28,6 +29,13 @@ import type { OnboardedCredential, OrgMatrixRow } from '../types';
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
 interface PreviewRow {
   row: number;
@@ -91,6 +99,19 @@ export const OrganizationsPage: React.FC = () => {
   const [editSaving, setEditSaving] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
   const [editError, setEditError] = useState('');
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addName, setAddName] = useState('');
+  const [addSlug, setAddSlug] = useState('');
+  const [addSlugTouched, setAddSlugTouched] = useState(false);
+  const [addLogoFile, setAddLogoFile] = useState<File | null>(null);
+  const [addLogoPreview, setAddLogoPreview] = useState<string | null>(null);
+  const [addAdminFirst, setAddAdminFirst] = useState('');
+  const [addAdminLast, setAddAdminLast] = useState('');
+  const [addAdminEmail, setAddAdminEmail] = useState('');
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [addCredential, setAddCredential] = useState<OnboardedCredential | null>(null);
 
   useEffect(() => subscribeToOrganizations(setOrganizations), []);
   useEffect(
@@ -278,6 +299,91 @@ export const OrganizationsPage: React.FC = () => {
         (data?.errors?.length ?? 0) > 0 ? `, ${data.errors.length} failed` : ''
       }.`,
     );
+  };
+
+  const openAddOrg = () => {
+    setAddName('');
+    setAddSlug('');
+    setAddSlugTouched(false);
+    setAddLogoFile(null);
+    setAddLogoPreview(null);
+    setAddAdminFirst('');
+    setAddAdminLast('');
+    setAddAdminEmail('');
+    setAddError('');
+    setAddCredential(null);
+    setAddOpen(true);
+  };
+
+  const handleAddNameChange = (value: string) => {
+    setAddName(value);
+    if (!addSlugTouched) setAddSlug(slugify(value));
+  };
+
+  const handleAddLogoChange = (file: File | null) => {
+    setAddLogoFile(file);
+    setAddLogoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleAddOrgSubmit = async () => {
+    setAddError('');
+    const name = addName.trim();
+    const slug = addSlug.trim().toLowerCase();
+    const email = addAdminEmail.trim().toLowerCase();
+    if (!name) return setAddError('Organization name is required.');
+    if (!SLUG_RE.test(slug))
+      return setAddError('Slug must be lowercase letters, numbers and hyphens.');
+    if (!addAdminFirst.trim() || !addAdminLast.trim())
+      return setAddError('Admin first and last name are required.');
+    if (!EMAIL_RE.test(email)) return setAddError('Enter a valid admin email.');
+
+    setAddSubmitting(true);
+    try {
+      let logoUrl = '';
+      if (addLogoFile) {
+        const ext = addLogoFile.name.split('.').pop()?.toLowerCase() || 'png';
+        const path = `pending/${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from('org-logos')
+          .upload(path, addLogoFile, { upsert: true, cacheControl: '3600' });
+        if (upErr) {
+          setAddError(`Logo upload failed: ${upErr.message}`);
+          return;
+        }
+        logoUrl = supabase.storage.from('org-logos').getPublicUrl(path).data.publicUrl;
+      }
+
+      const { data, error } = await supabase.functions.invoke('bulk-onboard-orgs', {
+        body: {
+          rows: [
+            {
+              org_name: name,
+              org_slug: slug,
+              logo_url: logoUrl || undefined,
+              admin_first_name: addAdminFirst.trim(),
+              admin_last_name: addAdminLast.trim(),
+              admin_email: email,
+            },
+          ],
+          origin: window.location.origin,
+        },
+      });
+
+      if (error || data?.error) {
+        setAddError(await extractFunctionError(error, data));
+        return;
+      }
+      const creds: OnboardedCredential[] = data?.credentials ?? [];
+      if (creds.length === 0) {
+        setAddError(data?.errors?.[0]?.reason ?? 'Organization could not be created.');
+        return;
+      }
+      setAddCredential(creds[0]);
+      await refreshOrganizations();
+      notify('Organization created.');
+    } finally {
+      setAddSubmitting(false);
+    }
   };
 
   const allCredentialText = (credentials ?? []).map(credentialText).join('\n\n');
@@ -566,6 +672,181 @@ export const OrganizationsPage: React.FC = () => {
         </div>
       )}
 
+      {/* Add Organization Modal */}
+      {addOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-blue-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  Add Organization
+                </h3>
+              </div>
+              <button
+                onClick={() => setAddOpen(false)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              {addError && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-2.5 rounded-xl">
+                  {addError}
+                </div>
+              )}
+
+              {addCredential ? (
+                <div className="space-y-4">
+                  <div className="bg-green-50 border border-green-100 text-green-800 text-sm font-medium px-4 py-3 rounded-xl flex items-start gap-2">
+                    <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{addCredential.org_name}</strong> created. Share these credentials
+                      with the org admin — they must change the password on first login.
+                    </span>
+                  </div>
+                  <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 text-sm font-mono text-gray-700 space-y-1">
+                    <p>Login: {addCredential.login_url}</p>
+                    <p>Email: {addCredential.email}</p>
+                    <p>Temp password: {addCredential.temp_password}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      onClick={() => void copyText(credentialText(addCredential), 'Credentials')}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700"
+                    >
+                      <Copy size={16} /> Copy credentials
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(credentialText(addCredential))}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700"
+                    >
+                      Share on WhatsApp
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-4">
+                    {addLogoPreview ? (
+                      <img
+                        src={addLogoPreview}
+                        alt="Logo preview"
+                        className="h-16 w-16 rounded-xl object-contain border border-gray-100 bg-white"
+                      />
+                    ) : (
+                      <div className="h-16 w-16 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-lg">
+                        {(addName || 'OR').slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="flex-1">
+                      <label className="inline-flex items-center gap-2 px-4 py-2 border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 cursor-pointer">
+                        <Upload size={16} /> Upload logo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleAddLogoChange(e.target.files?.[0] ?? null)}
+                        />
+                      </label>
+                      <p className="text-[11px] text-gray-400 mt-1.5">Optional — shown on login splash.</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                      Organization Name
+                    </label>
+                    <input
+                      type="text"
+                      value={addName}
+                      onChange={(e) => handleAddNameChange(e.target.value)}
+                      placeholder="e.g. Allen Grey College"
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                      Slug
+                    </label>
+                    <input
+                      type="text"
+                      value={addSlug}
+                      onChange={(e) => {
+                        setAddSlugTouched(true);
+                        setAddSlug(slugify(e.target.value));
+                      }}
+                      placeholder="e.g. allen-grey"
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                    />
+                    {addSlug && SLUG_RE.test(addSlug) && (
+                      <p className="text-[11px] text-gray-400 px-1">
+                        Login link: {window.location.origin}/?org={addSlug}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="border-t border-gray-100 pt-4">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1 mb-3">
+                      Organization Admin
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={addAdminFirst}
+                        onChange={(e) => setAddAdminFirst(e.target.value)}
+                        placeholder="First name"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={addAdminLast}
+                        onChange={(e) => setAddAdminLast(e.target.value)}
+                        placeholder="Last name"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                      />
+                    </div>
+                    <input
+                      type="email"
+                      value={addAdminEmail}
+                      onChange={(e) => setAddAdminEmail(e.target.value)}
+                      placeholder="admin@organization.com"
+                      className="w-full mt-3 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
+              <button
+                type="button"
+                onClick={() => setAddOpen(false)}
+                className="px-5 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-100"
+              >
+                {addCredential ? 'Close' : 'Cancel'}
+              </button>
+              {!addCredential && (
+                <button
+                  type="button"
+                  disabled={addSubmitting}
+                  onClick={() => void handleAddOrgSubmit()}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {addSubmitting && <Loader2 size={16} className="animate-spin" />}
+                  Create Organization
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Edit Organization Modal */}
       {editOrg && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
@@ -678,15 +959,23 @@ export const OrganizationsPage: React.FC = () => {
             Onboard organizations and monitor adoption across the platform
           </p>
         </div>
-        <button
-          onClick={() => {
-            setImportOpen(true);
-            resetImport();
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
-        >
-          <Upload size={16} /> Import Org CSV
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={openAddOrg}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
+          >
+            <Plus size={16} /> Add Organization
+          </button>
+          <button
+            onClick={() => {
+              setImportOpen(true);
+              resetImport();
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
+          >
+            <Upload size={16} /> Import Org CSV
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
