@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Users,
+  Pencil,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
@@ -86,6 +87,12 @@ export const CoordinatorsPage: React.FC = () => {
   const [reassignTo, setReassignTo] = useState('');
   const [disableError, setDisableError] = useState('');
   const [disabling, setDisabling] = useState(false);
+
+  const [editTarget, setEditTarget] = useState<Profile | null>(null);
+  const [editFirst, setEditFirst] = useState('');
+  const [editLast, setEditLast] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
 
   useEffect(() => subscribeToCoordinators(setCoordinators), []);
   useEffect(() => subscribeToStudents(setStudents), []);
@@ -213,6 +220,34 @@ export const CoordinatorsPage: React.FC = () => {
         ? `Coordinator disabled. ${reassigned} student${reassigned === 1 ? '' : 's'} reassigned.`
         : 'Coordinator disabled.',
     );
+  };
+
+  const openEdit = (coordinator: Profile) => {
+    setEditTarget(coordinator);
+    setEditFirst(coordinator.first_name);
+    setEditLast(coordinator.last_name);
+    setEditError('');
+  };
+
+  const handleEditSave = async () => {
+    if (!editTarget) return;
+    if (!editFirst.trim() || !editLast.trim()) {
+      setEditError('First and last name are required.');
+      return;
+    }
+    setEditSaving(true);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ first_name: editFirst.trim(), last_name: editLast.trim() })
+      .eq('id', editTarget.id);
+    setEditSaving(false);
+    if (error) {
+      setEditError(error.message);
+      return;
+    }
+    setEditTarget(null);
+    await refreshCoordinators();
+    notify('Coordinator updated.');
   };
 
   const credentialMessage = credentials
@@ -480,6 +515,80 @@ export const CoordinatorsPage: React.FC = () => {
         </div>
       )}
 
+      {/* Edit Coordinator Modal */}
+      {editTarget && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-blue-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  Edit Coordinator
+                </h3>
+              </div>
+              <button
+                onClick={() => setEditTarget(null)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              {editError && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-2.5 rounded-xl">
+                  {editError}
+                </div>
+              )}
+              <div className="text-sm text-gray-500">
+                {editTarget.email}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editFirst}
+                    onChange={(e) => setEditFirst(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editLast}
+                    onChange={(e) => setEditLast(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={() => void handleEditSave()}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 flex items-center gap-2"
+                >
+                  {editSaving && <Loader2 size={16} className="animate-spin" />}
+                  Save Changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Coordinators</h1>
@@ -552,6 +661,13 @@ export const CoordinatorsPage: React.FC = () => {
                       <td className="px-6 py-4">{statusBadge(coordinator.status)}</td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => openEdit(coordinator)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
+                          >
+                            <Pencil size={14} />
+                            Edit
+                          </button>
                           <button
                             onClick={() => void handleResetPassword(coordinator)}
                             disabled={busyId === coordinator.id}
