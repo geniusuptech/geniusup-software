@@ -94,6 +94,9 @@ export const CoordinatorsPage: React.FC = () => {
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDisabling, setBulkDisabling] = useState(false);
+
   useEffect(() => subscribeToCoordinators(setCoordinators), []);
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(
@@ -248,6 +251,48 @@ export const CoordinatorsPage: React.FC = () => {
     setEditTarget(null);
     await refreshCoordinators();
     notify('Coordinator updated.');
+  };
+
+  const toggleSelectCoord = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const allCoordsSelected =
+    coordinators.length > 0 && coordinators.every((c) => selectedIds.has(c.id));
+
+  const toggleSelectAllCoords = () =>
+    setSelectedIds(allCoordsSelected ? new Set() : new Set(coordinators.map((c) => c.id)));
+
+  const handleBulkDisable = async () => {
+    const count = selectedIds.size;
+    if (count === 0) return;
+    if (
+      !window.confirm(
+        `Disable ${count} coordinator${count === 1 ? '' : 's'}? Their accounts will be deactivated. Assigned students stay assigned.`,
+      )
+    ) {
+      return;
+    }
+    setBulkDisabling(true);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const { error } = await supabase.functions.invoke('manage-coordinators', {
+        body: { action: 'disable', coordinator_id: id },
+      });
+      if (error) failed++;
+    }
+    setBulkDisabling(false);
+    setSelectedIds(new Set());
+    await refreshCoordinators();
+    notify(
+      failed > 0
+        ? `Disabled ${count - failed}, ${failed} failed.`
+        : `${count} coordinator${count === 1 ? '' : 's'} disabled.`,
+    );
   };
 
   const credentialMessage = credentials
@@ -625,10 +670,42 @@ export const CoordinatorsPage: React.FC = () => {
             No coordinators yet. Add one to start assigning students.
           </div>
         ) : (
+          <>
+          {selectedIds.size > 0 && (
+            <div className="px-6 py-3 bg-red-50 border-b border-red-100 flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-red-700">
+                {selectedIds.size} coordinator{selectedIds.size === 1 ? '' : 's'} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100"
+                >
+                  Clear
+                </button>
+                <button
+                  onClick={() => void handleBulkDisable()}
+                  disabled={bulkDisabling}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
+                >
+                  {bulkDisabling && <Loader2 size={14} className="animate-spin" />}
+                  <UserX size={14} /> Disable Selected
+                </button>
+              </div>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                  <th className="px-4 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allCoordsSelected}
+                      onChange={toggleSelectAllCoords}
+                      className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </th>
                   <th className="px-6 py-3">Coordinator</th>
                   <th className="px-6 py-3">Email</th>
                   <th className="px-6 py-3">Students</th>
@@ -644,6 +721,14 @@ export const CoordinatorsPage: React.FC = () => {
                       key={coordinator.id}
                       className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
                     >
+                      <td className="px-4 py-4">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(coordinator.id)}
+                          onChange={() => toggleSelectCoord(coordinator.id)}
+                          className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                        />
+                      </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <img
@@ -701,6 +786,7 @@ export const CoordinatorsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
