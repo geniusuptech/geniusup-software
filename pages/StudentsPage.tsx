@@ -104,6 +104,8 @@ export const StudentsPage: React.FC = () => {
   });
   const [addError, setAddError] = useState('');
   const [addSaving, setAddSaving] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewRow[]>([]);
@@ -246,6 +248,45 @@ export const StudentsPage: React.FC = () => {
     const result = await deleteStudent(student.id);
     if (result.error) notify(`Could not delete student: ${result.error}`);
     else notify('Student deleted.');
+  };
+
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const allSelected =
+    displayedStudents.length > 0 && displayedStudents.every((s) => selectedIds.has(s.id));
+
+  const toggleSelectAll = () =>
+    setSelectedIds(allSelected ? new Set() : new Set(displayedStudents.map((s) => s.id)));
+
+  const handleBulkDelete = async () => {
+    const count = selectedIds.size;
+    if (count === 0) return;
+    if (
+      !window.confirm(
+        `Delete ${count} student${count === 1 ? '' : 's'}? Their submissions will also be removed. This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setBulkDeleting(true);
+    let failed = 0;
+    for (const id of selectedIds) {
+      const r = await deleteStudent(id);
+      if (r.error) failed++;
+    }
+    setBulkDeleting(false);
+    setSelectedIds(new Set());
+    notify(
+      failed > 0
+        ? `Deleted ${count - failed} student${count - failed === 1 ? '' : 's'}, ${failed} failed.`
+        : `${count} student${count === 1 ? '' : 's'} deleted.`,
+    );
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
@@ -816,10 +857,44 @@ export const StudentsPage: React.FC = () => {
               : 'No students match your filters.'}
           </div>
         ) : (
+          <>
+          {isOrgAdmin && selectedIds.size > 0 && (
+            <div className="px-6 py-3 bg-red-50 border-b border-red-100 flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-red-700">
+                {selectedIds.size} student{selectedIds.size === 1 ? '' : 's'} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100"
+                >
+                  Clear
+                </button>
+                <button
+                  onClick={() => void handleBulkDelete()}
+                  disabled={bulkDeleting}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
+                >
+                  {bulkDeleting && <Loader2 size={14} className="animate-spin" />}
+                  <Trash2 size={14} /> Delete Selected
+                </button>
+              </div>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                  {isOrgAdmin && (
+                    <th className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                    </th>
+                  )}
                   <th className="px-6 py-3">Student</th>
                   <th className="px-6 py-3">Email</th>
                   {isOrgAdmin && <th className="px-6 py-3">Coordinator</th>}
@@ -838,6 +913,16 @@ export const StudentsPage: React.FC = () => {
                       key={student.id}
                       className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
                     >
+                      {isOrgAdmin && (
+                        <td className="px-4 py-4">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(student.id)}
+                            onChange={() => toggleSelect(student.id)}
+                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                          />
+                        </td>
+                      )}
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <img
@@ -926,6 +1011,7 @@ export const StudentsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
