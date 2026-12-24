@@ -95,6 +95,7 @@ export const OrganizationsPage: React.FC = () => {
 
   const [editOrg, setEditOrg] = useState<OrgMatrixRow | null>(null);
   const [editName, setEditName] = useState('');
+  const [editSlug, setEditSlug] = useState('');
   const [editLogoUrl, setEditLogoUrl] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
@@ -157,6 +158,7 @@ export const OrganizationsPage: React.FC = () => {
   const openEdit = (org: OrgMatrixRow) => {
     setEditOrg(org);
     setEditName(org.name);
+    setEditSlug(org.slug);
     setEditLogoUrl(org.logo_url);
     setEditError('');
   };
@@ -180,8 +182,20 @@ export const OrganizationsPage: React.FC = () => {
       setEditError('Organization name is required.');
       return;
     }
+    const slug = editSlug.trim().toLowerCase();
+    if (!SLUG_RE.test(slug)) {
+      setEditError('Slug must be lowercase letters, numbers and hyphens.');
+      return;
+    }
+    if (organizations.some((o) => o.slug === slug && o.id !== editOrg.id)) {
+      setEditError('That slug is already used by another organization.');
+      return;
+    }
     setEditSaving(true);
-    const result = await updateOrganization(editOrg.id, { name: editName.trim() });
+    const result = await updateOrganization(editOrg.id, {
+      name: editName.trim(),
+      slug,
+    });
     setEditSaving(false);
     if (result.error) {
       setEditError(result.error);
@@ -921,12 +935,12 @@ export const OrganizationsPage: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  value={editOrg.slug}
-                  readOnly
-                  className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-medium text-gray-500 cursor-not-allowed"
+                  value={editSlug}
+                  onChange={(e) => setEditSlug(slugify(e.target.value))}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
                 />
                 <p className="text-[11px] text-gray-400 px-1">
-                  Login link: {window.location.origin}/?org={editOrg.slug}
+                  Login link: {window.location.origin}/?org={editSlug || editOrg.slug}
                 </p>
               </div>
               <div className="flex justify-end gap-3 pt-2">
