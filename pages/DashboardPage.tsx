@@ -10,6 +10,7 @@ import {
   Search,
   AlertTriangle,
   TrendingUp,
+  Download,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { useAuth } from '../services/authService';
@@ -35,6 +36,7 @@ import {
   riskLabel,
   type RiskBand,
 } from '../utils/analytics';
+import { exportToExcel } from '../utils/exportUtils';
 import type {
   OrgMatrixRow,
   Profile,
@@ -161,8 +163,49 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
         ? 'Track students, coordinators, and live submissions across your organization'
         : 'Your assigned students and their latest submissions';
 
+  const handleExport = () => {
+    const summary = [
+      ['GeniusUp Performance Report'],
+      ['Generated', new Date().toLocaleString()],
+      ['Scope', role === 'COORDINATOR' ? 'My students' : 'Organization'],
+      [],
+      ['Metric', 'Value'],
+      ['Total Students', students.length],
+      ['Average Score %', avg !== null ? avg.toFixed(1) : '—'],
+      ['Success Rate % (>=50)', success !== null ? success.toFixed(1) : '—'],
+      ['Total Submissions', submissions.length],
+      [],
+      ['Risk Band', 'Students', '%'],
+      ...RISK_ORDER.map((b) => [
+        RISK_META[b].label,
+        counts[b],
+        students.length ? `${((counts[b] / students.length) * 100).toFixed(1)}%` : '0%',
+      ]),
+    ];
+    const rows = [
+      ['Student', 'Email', 'Cohort', 'Coordinator', 'Avg Score %', 'Risk', 'Last Activity'],
+      ...perfRows.map((r) => [
+        `${r.student.first_name} ${r.student.last_name}`.trim(),
+        r.student.email,
+        r.student.cohort || '—',
+        r.student.coordinator
+          ? `${r.student.coordinator.first_name} ${r.student.coordinator.last_name}`.trim()
+          : '—',
+        r.performance.averageMark !== null ? r.performance.averageMark.toFixed(1) : '—',
+        RISK_META[r.risk].label,
+        r.performance.lastMarkDate ?? '—',
+      ]),
+    ];
+    exportToExcel(
+      [
+        { name: 'Summary', data: summary },
+        { name: 'Students', data: rows },
+      ],
+      'dashboard-performance',
+    );
+  };
+
   const recent = submissions.slice(0, 8);
-  const hasSubmitButton = role !== 'SUPER_ADMIN';
   const isOrgSide = role !== 'SUPER_ADMIN';
 
   return (
@@ -172,13 +215,23 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
           <p className="text-gray-600">{subtitle}</p>
         </div>
-        <button
-          onClick={() => onNavigate(role === 'SUPER_ADMIN' ? 'organizations' : 'students')}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
-        >
-          {role === 'SUPER_ADMIN' ? 'View Organizations' : 'View Students'}
-          <ArrowRight size={16} />
-        </button>
+        <div className="flex items-center gap-2">
+          {isOrgSide && (
+            <button
+              onClick={handleExport}
+              className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm"
+            >
+              <Download size={16} /> Export XLSX
+            </button>
+          )}
+          <button
+            onClick={() => onNavigate(role === 'SUPER_ADMIN' ? 'organizations' : 'students')}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
+          >
+            {role === 'SUPER_ADMIN' ? 'View Organizations' : 'View Students'}
+            <ArrowRight size={16} />
+          </button>
+        </div>
       </div>
 
       {role === 'SUPER_ADMIN' ? (
@@ -208,24 +261,27 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label="Total Students" value={students.length} icon={Users} color="blue" />
+            <StatCard label="Total Students" value={students.length} icon={Users} color="blue" onClick={() => onNavigate('students')} />
             <StatCard
               label="Avg Score"
               value={avg !== null ? `${avg.toFixed(1)}%` : '—'}
               icon={TrendingUp}
               color="green"
+              onClick={() => onNavigate('reports')}
             />
             <StatCard
               label="At Risk + Critical"
               value={counts.AT_RISK + counts.CRITICAL}
               icon={AlertTriangle}
               color="orange"
+              onClick={() => onNavigate('reports')}
             />
             <StatCard
               label="Success Rate"
               value={success !== null ? `${success.toFixed(0)}%` : '—'}
               icon={CheckCircle2}
               color="purple"
+              onClick={() => onNavigate('reports')}
             />
           </div>
 
@@ -238,8 +294,14 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                 {RISK_ORDER.map((band) => {
                   const c = counts[band];
                   const pct = students.length ? (c / students.length) * 100 : 0;
+                  const active = riskFilter === band;
                   return (
-                    <div key={band}>
+                    <button
+                      key={band}
+                      onClick={() => setRiskFilter(active ? 'ALL' : band)}
+                      className={`w-full text-left rounded-lg p-1.5 -m-1.5 transition-colors ${active ? 'bg-blue-50 ring-1 ring-blue-200' : 'hover:bg-gray-50'}`}
+                      title="Click to filter students"
+                    >
                       <div className="flex justify-between text-xs font-bold mb-1">
                         <span className="text-gray-700">{RISK_META[band].label}</span>
                         <span className="text-gray-500">
@@ -252,7 +314,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -266,15 +328,22 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                 Category Breakdown
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {RISK_ORDER.map((band) => (
-                  <div key={band} className={`rounded-xl p-4 ${RISK_META[band].badge}`}>
-                    <p className="text-2xl font-black">{counts[band]}</p>
-                    <p className="text-[11px] font-bold uppercase tracking-wide mt-0.5">
-                      {RISK_META[band].label}
-                    </p>
-                    <p className="text-[10px] opacity-70 mt-0.5">{RISK_META[band].description}</p>
-                  </div>
-                ))}
+                {RISK_ORDER.map((band) => {
+                  const active = riskFilter === band;
+                  return (
+                    <button
+                      key={band}
+                      onClick={() => setRiskFilter(active ? 'ALL' : band)}
+                      className={`rounded-xl p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${RISK_META[band].badge} ${active ? 'ring-2 ring-blue-500' : ''}`}
+                    >
+                      <p className="text-2xl font-black">{counts[band]}</p>
+                      <p className="text-[11px] font-bold uppercase tracking-wide mt-0.5">
+                        {RISK_META[band].label}
+                      </p>
+                      <p className="text-[10px] opacity-70 mt-0.5">{RISK_META[band].description}</p>
+                    </button>
+                  );
+                })}
               </div>
               {cohorts.length > 0 && (
                 <div className="mt-5 border-t border-gray-100 pt-4">
@@ -516,13 +585,21 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       </div>
 
       {isOrgSide && students.length === 0 && (
-        <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 text-sm text-blue-800">
+        <div className="bg-blue-50 border border-blue-100 rounded-2xl p-6 text-sm text-blue-800">
           <p className="font-bold mb-1">No students yet</p>
-          <p className="text-blue-700">
+          <p className="text-blue-700 mb-3">
             {role === 'ORG_ADMIN'
               ? 'Add students individually or import a CSV from the Students page to start collecting updates.'
               : 'Once your organization admin assigns students to you, they will appear here.'}
           </p>
+          {role === 'ORG_ADMIN' && (
+            <button
+              onClick={() => onNavigate('students')}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700"
+            >
+              Go to Students <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       )}
 
