@@ -193,6 +193,30 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (action === 'delete') {
+      const coordinatorId = String(body?.coordinator_id ?? '');
+      if (!coordinatorId) return json({ error: 'coordinator_id is required' }, 400);
+
+      const { data: target } = await admin
+        .from('profiles')
+        .select('id, role, organization_id')
+        .eq('id', coordinatorId)
+        .maybeSingle();
+      if (!target || target.role !== 'COORDINATOR' || target.organization_id !== organizationId) {
+        return json({ error: 'Coordinator not found in this organization' }, 404);
+      }
+
+      await admin.from('students').update({ coordinator_id: null }).eq('coordinator_id', coordinatorId);
+
+      const { error: delError } = await admin.from('profiles').delete().eq('id', coordinatorId);
+      if (delError) return json({ error: delError.message }, 400);
+
+      const { error: authDelError } = await admin.auth.admin.deleteUser(coordinatorId);
+      if (authDelError) console.error('Failed to delete coordinator auth user:', authDelError.message);
+
+      return json({ success: true, coordinator_id: coordinatorId });
+    }
+
     return json({ error: `Unknown action: ${action}` }, 400);
   } catch (err) {
     console.error('manage-coordinators error:', err);

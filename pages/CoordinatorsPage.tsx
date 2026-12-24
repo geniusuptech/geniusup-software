@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Users,
   Pencil,
+  Trash2,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
@@ -293,6 +294,28 @@ export const CoordinatorsPage: React.FC = () => {
         ? `Disabled ${count - failed}, ${failed} failed.`
         : `${count} coordinator${count === 1 ? '' : 's'} disabled.`,
     );
+  };
+
+  const handleDeleteCoord = async (coordinator: Profile) => {
+    const name = `${coordinator.first_name} ${coordinator.last_name}`.trim();
+    if (
+      !window.confirm(
+        `Permanently delete ${name}? Their account and login are removed and their students become unassigned. This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(coordinator.id);
+    const { error } = await supabase.functions.invoke('manage-coordinators', {
+      body: { action: 'delete', coordinator_id: coordinator.id },
+    });
+    setBusyId(null);
+    if (error) notify(`Could not delete coordinator: ${error.message}`);
+    else {
+      await refreshCoordinators();
+      await refreshStudents();
+      notify('Coordinator deleted.');
+    }
   };
 
   const credentialMessage = credentials
@@ -778,6 +801,18 @@ export const CoordinatorsPage: React.FC = () => {
                               Disable
                             </button>
                           )}
+                          <button
+                            onClick={() => void handleDeleteCoord(coordinator)}
+                            disabled={busyId === coordinator.id}
+                            title="Delete coordinator permanently"
+                            className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                          >
+                            {busyId === coordinator.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
                         </div>
                       </td>
                     </tr>

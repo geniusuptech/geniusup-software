@@ -12,8 +12,10 @@ import type { Invoice, OrgMatrixRow } from '../types';
 import { jsPDF } from 'jspdf';
 
 const R = (cents?: number) => (cents ?? 0) / 100;
-const fmt = (cents: number) =>
-  `R ${cents.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const CURRENCIES = ['ZAR', 'USD', 'NAD', 'EUR', 'GBP'];
+const SYM: Record<string, string> = { ZAR: 'R', USD: '$', NAD: 'N$', EUR: '€', GBP: '£' };
+const fmt = (cents: number, currency = 'ZAR') =>
+  `${SYM[currency] ?? currency} ${cents.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function monthlyTotal(org: OrgMatrixRow): number {
   return R(org.monthly_fee_cents) + R(org.per_student_fee_cents) * org.student_count;
@@ -24,6 +26,7 @@ function generateInvoicePdf(
   invoiceNumber: string,
   periodLabel: string,
   amountCents: number,
+  currency = 'ZAR',
 ) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
@@ -70,10 +73,10 @@ function generateInvoicePdf(
   doc.text('AMOUNT', W - 56, y0 + 2, { align: 'right' });
 
   const rows: [string, string][] = [
-    ['Monthly platform subscription', fmt(R(org.monthly_fee_cents))],
+    ['Monthly platform subscription', fmt(R(org.monthly_fee_cents), currency)],
     [
       `Per-student licensing × ${org.student_count} students`,
-      fmt(R(org.per_student_fee_cents) * org.student_count),
+      fmt(R(org.per_student_fee_cents) * org.student_count, currency),
     ],
   ];
   let y = y0 + 30;
@@ -93,7 +96,7 @@ function generateInvoicePdf(
   doc.setFontSize(13);
   doc.setTextColor(...BLUE);
   doc.text('TOTAL DUE', 56, y + 28);
-  doc.text(fmt(amountCents), W - 56, y + 28, { align: 'right' });
+  doc.text(fmt(amountCents, currency), W - 56, y + 28, { align: 'right' });
 
   // Footer
   doc.setFont('helvetica', 'normal');
@@ -116,6 +119,8 @@ export const BillingPage: React.FC = () => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [invoicingId, setInvoicingId] = useState<string | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
+  const [currency, setCurrency] = useState('ZAR');
+  const money = (c: number) => fmt(c, currency);
 
   const orgNameById = useMemo(() => {
     const m = new Map<string, string>();
@@ -205,6 +210,7 @@ export const BillingPage: React.FC = () => {
       invoice_number: invoiceNumber,
       period_label: periodLabel,
       amount_cents: amount,
+      currency,
       status: 'PAID',
       notes: `Monthly subscription — ${org.student_count} students`,
     });
@@ -219,6 +225,7 @@ export const BillingPage: React.FC = () => {
       invoiceNumber,
       periodLabel,
       amount,
+      currency,
     );
     setAlert(null);
   };
@@ -237,17 +244,31 @@ export const BillingPage: React.FC = () => {
     <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
       {alert && <AlertBanner message={alert} />}
 
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Billing &amp; Invoicing</h1>
-        <p className="text-gray-500 text-sm mt-0.5">
-          Set organization pricing and generate invoices
-        </p>
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Billing &amp; Invoicing</h1>
+          <p className="text-gray-500 text-sm mt-0.5">
+            Set organization pricing and generate invoices
+          </p>
+        </div>
+        <label className="flex items-center gap-2 text-xs font-bold text-gray-500">
+          Currency
+          <select
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700"
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
-        <StatCard label="Est. Monthly Revenue" value={fmt(totalMRR)} icon={Receipt} color="green" />
-        <StatCard label="Collected (Paid)" value={fmt(totalCollected)} icon={FileText} color="purple" />
+        <StatCard label="Est. Monthly Revenue" value={money(totalMRR)} icon={Receipt} color="green" />
+        <StatCard label="Collected (Paid)" value={money(totalCollected)} icon={FileText} color="purple" />
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -319,7 +340,7 @@ export const BillingPage: React.FC = () => {
                         className="w-28 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:bg-white focus:border-blue-500 outline-none"
                       />
                     </td>
-                    <td className="px-6 py-4 text-sm font-black text-gray-900">{fmt(total)}</td>
+                    <td className="px-6 py-4 text-sm font-black text-gray-900">{money(total)}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-2">
                         <button
@@ -375,7 +396,7 @@ export const BillingPage: React.FC = () => {
                     <td className="px-6 py-4 text-sm font-bold text-gray-900">{inv.invoice_number}</td>
                     <td className="px-6 py-4 text-sm text-gray-600">{orgNameById.get(inv.organization_id) ?? '—'}</td>
                     <td className="px-6 py-4 text-sm text-gray-600">{inv.period_label}</td>
-                    <td className="px-6 py-4 text-sm font-black text-gray-900">{fmt(inv.amount_cents)}</td>
+                    <td className="px-6 py-4 text-sm font-black text-gray-900">{money(inv.amount_cents)}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${statusBadge(inv.status)}`}>
                         {inv.status}
