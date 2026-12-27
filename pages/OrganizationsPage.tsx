@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { supabase } from '../services/supabase';
 import {
   getGlobalOrganizations,
@@ -974,6 +975,23 @@ export const OrganizationsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <ExportMenu
+            title="Organizations"
+            subtitle="All organizations on the platform"
+            fileName="organizations"
+            orgName="GeniusUp Platform"
+            headers={['Organization', 'Slug', 'Org Admin', 'Admin Email', 'Coordinators', 'Students', 'Active']}
+            rows={organizations.map((org) => [
+              org.name,
+              org.slug,
+              org.admin_name || '—',
+              org.admin_email || '—',
+              org.coordinator_count,
+              org.student_count,
+              org.is_active ? 'Active' : 'Inactive',
+            ])}
+            disabled={organizations.length === 0}
+          />
           <button
             onClick={openAddOrg}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"

@@ -606,6 +606,7 @@ export function buildStudentPerformance(
   const assessments: AssessmentMark[] = [];
   let wellnessRating: number | null = null;
   let lastMarkDate: string | null = null;
+  let lastMarkTime = Number.NEGATIVE_INFINITY;
 
   ordered.forEach((submission) => {
     const { subjects: subSubjects, assessments: subAssessments, wellness } = extractMarks(submission);
@@ -618,7 +619,11 @@ export function buildStudentPerformance(
         subjects.push({ ...s, latest: latest?.id === submission.id });
       }
     });
-    if (submission.submitted_at > lastMarkDate) lastMarkDate = submission.submitted_at;
+    const submittedTime = new Date(submission.submitted_at).getTime();
+    if (!Number.isNaN(submittedTime) && submittedTime > lastMarkTime) {
+      lastMarkTime = submittedTime;
+      lastMarkDate = submission.submitted_at;
+    }
   });
 
   const { wellness: latestWell } = latest ? extractMarks(latest) : { wellness: null };

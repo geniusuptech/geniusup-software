@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Download, FileText, Loader2, Receipt, Save } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { supabase } from '../services/supabase';
 import {
   getGlobalOrganizations,
@@ -127,6 +128,29 @@ export const BillingPage: React.FC = () => {
     organizations.forEach((o) => m.set(o.id, o.name));
     return m;
   }, [organizations]);
+
+  const pricingExportRows = useMemo(
+    () => organizations.map((org) => {
+      const f = fees[org.id] ?? { monthly: '0', perStudent: '0' };
+      const monthlyCents = Math.round(Number(f.monthly || 0) * 100);
+      const perStudentCents = Math.round(Number(f.perStudent || 0) * 100);
+      const totalCents = monthlyCents + perStudentCents * org.student_count;
+      return [org.name, org.student_count, money(monthlyCents), money(perStudentCents), money(totalCents)];
+    }),
+    [organizations, fees, currency],
+  );
+
+  const invoiceExportRows = useMemo(
+    () => invoices.map((inv) => [
+      inv.invoice_number,
+      orgNameById.get(inv.organization_id) ?? '—',
+      inv.period_label,
+      money(inv.amount_cents),
+      inv.status,
+      new Date(inv.issued_at).toLocaleDateString('en-ZA'),
+    ]),
+    [invoices, orgNameById, currency],
+  );
 
   const totalMRR = useMemo(
     () => organizations.reduce((acc, o) => acc + monthlyTotal(o) * 100, 0),
@@ -272,13 +296,24 @@ export const BillingPage: React.FC = () => {
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
-          <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
-            Organization Pricing
-          </h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Monthly fee + per-student fee (ZAR). Total = fee + per-student × students.
-          </p>
+        <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
+              Organization Pricing
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Monthly fee + per-student fee (ZAR). Total = fee + per-student × students.
+            </p>
+          </div>
+          <ExportMenu
+            title="Organization Pricing"
+            subtitle="Billing pricing across organizations"
+            fileName="billing-pricing"
+            orgName="GeniusUp Platform"
+            headers={['Organization', 'Students', 'Monthly Fee', 'Per Student', 'Monthly Total']}
+            rows={pricingExportRows}
+            disabled={organizations.length === 0}
+          />
         </div>
         <div className="overflow-hidden">
           <table className="w-full text-left">
@@ -370,8 +405,17 @@ export const BillingPage: React.FC = () => {
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold text-gray-900 uppercase tracking-widest">Invoice History</h2>
+          <ExportMenu
+            title="Invoice History"
+            subtitle="Generated invoices across organizations"
+            fileName="billing-invoices"
+            orgName="GeniusUp Platform"
+            headers={['Invoice #', 'Organization', 'Period', 'Amount', 'Status', 'Issued']}
+            rows={invoiceExportRows}
+            disabled={invoices.length === 0}
+          />
         </div>
         {invoices.length === 0 ? (
           <div className="px-6 py-14 text-center text-gray-400 text-sm font-medium">

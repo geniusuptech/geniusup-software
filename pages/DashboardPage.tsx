@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { StudentDetailModal } from '../components/common/StudentDetailModal';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import type { PageID } from '../components/layout/Sidebar';
 import {
@@ -96,7 +97,7 @@ const RiskBadge: React.FC<{ band: RiskBand; label?: string }> = ({ band, label }
 export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = ({
   onNavigate,
 }) => {
-  const { profile } = useAuth();
+  const { profile, organization } = useAuth();
   const role = profile?.role ?? 'COORDINATOR';
 
   const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
@@ -225,6 +226,38 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
 
   const recent = submissions.slice(0, 8);
   const isOrgSide = role !== 'SUPER_ADMIN';
+
+  const studentOverviewExportRows = useMemo(
+    () => filteredRows.map((row) => {
+      const coord = row.student.coordinator;
+      return [
+        `${row.student.first_name} ${row.student.last_name}`.trim(),
+        row.student.email,
+        coord ? `${coord.first_name} ${coord.last_name}`.trim() : '—',
+        row.student.cohort || '—',
+        row.performance.averageMark !== null ? `${row.performance.averageMark.toFixed(1)}%` : '—',
+        RISK_META[row.risk].label,
+        formatDate(row.performance.lastMarkDate),
+      ];
+    }),
+    [filteredRows],
+  );
+
+  const recentExportRows = useMemo(
+    () => recent.map((submission) => {
+      const student = submission.student;
+      const name = student ? `${student.first_name} ${student.last_name}`.trim() : 'Student';
+      return [
+        name,
+        ...(role === 'SUPER_ADMIN' ? [orgNameById.get(submission.organization_id) ?? '—'] : []),
+        student?.cohort || '—',
+        submissionSummary(submission.marks_json),
+        submission.notes || '—',
+        formatWhen(submission.submitted_at),
+      ];
+    }),
+    [recent, role, orgNameById],
+  );
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
@@ -411,6 +444,16 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <ExportMenu
+                  title="Students Overview"
+                  subtitle="Filtered students in the current dashboard view"
+                  fileName="dashboard-students-overview"
+                  orgName={organization?.name}
+                  orgLogoUrl={organization?.logo_url}
+                  headers={['Student', 'Email', 'Coordinator', 'Cohort', 'Avg Score %', 'Risk', 'Last Submission']}
+                  rows={studentOverviewExportRows}
+                  disabled={filteredRows.length === 0}
+                />
                 <div className="relative">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
@@ -572,10 +615,22 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               Updates live as students submit through their email links
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
-            Live
-          </span>
+          <div className="flex items-center gap-2">
+            <ExportMenu
+              title="Recent Submissions"
+              subtitle="Latest student submissions shown on the dashboard"
+              fileName="dashboard-recent-submissions"
+              orgName={organization?.name}
+              orgLogoUrl={organization?.logo_url}
+              headers={['Student', ...(role === 'SUPER_ADMIN' ? ['Organization'] : []), 'Cohort', 'Update', 'Notes', 'Submitted']}
+              rows={recentExportRows}
+              disabled={recent.length === 0}
+            />
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
+              <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
+              Live
+            </span>
+          </div>
         </div>
 
         {recent.length === 0 ? (

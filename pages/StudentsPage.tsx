@@ -22,6 +22,7 @@ import {
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { StudentDetailModal } from '../components/common/StudentDetailModal';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import {
   buildStudentPerformance,
@@ -41,7 +42,6 @@ import {
   subscribeToSubmissions,
 } from '../utils/globalState';
 import { downloadCsvTemplate, parseCsvFile } from '../utils/csv';
-import { exportToExcel } from '../utils/exportUtils';
 import { RISK_META, riskBand, riskLabel } from '../utils/analytics';
 import { hasPendingReminderSubmission, pendingReminderCount } from '../utils/studentUtils';
 import type {
@@ -83,7 +83,7 @@ function formatDate(iso?: string | null): string {
 }
 
 export const StudentsPage: React.FC = () => {
-  const { profile } = useAuth();
+  const { profile, organization } = useAuth();
   const isOrgAdmin = profile?.role === 'ORG_ADMIN';
 
   const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
@@ -193,6 +193,38 @@ export const StudentsPage: React.FC = () => {
     return map;
   }, [paginatedStudents, submissions]);
 
+  const studentExportRows = useMemo(() => {
+    return displayedStudents.map((student) => {
+      const latest = latestByStudent.get(student.id);
+      const performance = buildStudentPerformance(student.id, submissions);
+      const coordinator = student.coordinator
+        ? `${student.coordinator.first_name} ${student.coordinator.last_name}`.trim()
+        : 'Unassigned';
+      const reminderCount = pendingReminderCount(student);
+      const reminderPending = hasPendingReminderSubmission(student, latest?.submitted_at);
+      const status = reminderPending
+        ? reminderCount > 1
+          ? 'Missing'
+          : 'Reminder sent'
+        : latest
+          ? 'Submitted'
+          : 'Pending';
+      const risk = performance.averageMark !== null ? riskBand(performance.averageMark) : 'NO_DATA';
+      return [
+        fullName(student),
+        student.email,
+        coordinator,
+        student.cohort ?? '',
+        performance.totalSubmissions,
+        performance.averageMark !== null ? `${performance.averageMark.toFixed(1)}%` : '—',
+        performance.latestWellnessRating !== null ? `${performance.latestWellnessRating}/5` : '—',
+        RISK_META[risk].label,
+        formatDate(performance.lastMarkDate ?? latest?.submitted_at),
+        status,
+      ];
+    });
+  }, [displayedStudents, latestByStudent, submissions]);
+
   const cohorts = useMemo(() => {
     const set = new Set<string>();
     students.forEach((s) => {
@@ -264,29 +296,6 @@ export const StudentsPage: React.FC = () => {
     } else {
       notify('No email was sent.');
     }
-  };
-
-  const handleExportExcel = () => {
-    const rows: any[][] = [
-      ['First Name', 'Last Name', 'Email', 'Cohort', 'Coordinator', 'Last Submission', 'Status'],
-      ...displayedStudents.map((student) => {
-        const latest = latestByStudent.get(student.id);
-        const coordinator = student.coordinator
-          ? `${student.coordinator.first_name} ${student.coordinator.last_name}`.trim()
-          : 'Unassigned';
-        return [
-          student.first_name,
-          student.last_name,
-          student.email,
-          student.cohort ?? '',
-          coordinator,
-          latest ? formatDate(latest.submitted_at) : '—',
-          latest ? 'Submitted' : 'Pending',
-        ];
-      }),
-    ];
-    exportToExcel([{ name: 'Students', data: rows }], 'students-export');
-    notify('Student report exported to Excel.');
   };
 
   const handleDelete = async (student: StudentWithCoordinator) => {
@@ -1001,13 +1010,16 @@ export const StudentsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={handleExportExcel}
+          <ExportMenu
+            title="Students"
+            subtitle={isOrgAdmin ? 'All students in your organization view' : 'Students assigned to you'}
+            fileName="students"
+            orgName={organization?.name}
+            orgLogoUrl={organization?.logo_url}
+            headers={['Student', 'Email', 'Coordinator', 'Cohort', 'Submissions', 'Avg Score %', 'Wellness', 'Risk', 'Last Submission', 'Status']}
+            rows={studentExportRows}
             disabled={displayedStudents.length === 0}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-50"
-          >
-            <Download size={16} /> Export Excel
-          </button>
+          />
           {isOrgAdmin && (
             <>
               <button

@@ -28,6 +28,7 @@ import {
 } from 'recharts';
 import { StatCard } from '../components/common/StatCard';
 import { StudentDetailModal } from '../components/common/StudentDetailModal';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import {
   getGlobalCoordinators,
@@ -71,7 +72,7 @@ const RiskPill: React.FC<{ band: RiskBand }> = ({ band }) => (
 );
 
 export const ReportsPage: React.FC = () => {
-  const { profile } = useAuth();
+  const { profile, organization } = useAuth();
   const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
   const [submissions, setSubmissions] = useState<SubmissionWithStudent[]>(getGlobalSubmissions());
   const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
@@ -183,6 +184,34 @@ export const ReportsPage: React.FC = () => {
 
   const overviewPending = useMemo(() => pendingCount(perfRows), [perfRows]);
   const overviewWellness = useMemo(() => wellnessAverage(perfRows), [perfRows]);
+
+  const studentTableExportRows = useMemo(
+    () => selectedRows.map((row) => {
+      const coordinator = row.student.coordinator_id ? coordinatorNameById.get(row.student.coordinator_id) ?? '—' : '—';
+      return [
+        `${row.student.first_name} ${row.student.last_name}`.trim(),
+        row.student.email,
+        coordinator,
+        cohortKey(row.student),
+        row.performance.totalSubmissions,
+        row.performance.averageMark !== null ? `${row.performance.averageMark.toFixed(1)}%` : '—',
+        row.performance.latestWellnessRating !== null ? `${row.performance.latestWellnessRating}/5` : '—',
+        RISK_META[row.risk].label,
+        formatDate(row.performance.lastMarkDate),
+      ];
+    }),
+    [selectedRows, coordinatorNameById],
+  );
+
+  const subjectExportRows = useMemo(
+    () => detail.subjects.map((subject) => [
+      subject.subject,
+      subject.students,
+      subject.avgMark !== null ? `${subject.avgMark.toFixed(1)}%` : '—',
+      subject.latestAvg !== null ? `${subject.latestAvg.toFixed(1)}%` : '—',
+    ]),
+    [detail.subjects],
+  );
   const clearFilters = () => {
     setSelectedCohort('ALL');
     setRiskFilter('ALL');
@@ -456,6 +485,16 @@ export const ReportsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <ExportMenu
+              title={selectedCohort === 'ALL' ? 'All students' : selectedCohort}
+              subtitle="Filtered student performance table"
+              fileName="reports-students"
+              orgName={organization?.name}
+              orgLogoUrl={organization?.logo_url}
+              headers={['Student', 'Email', 'Coordinator', 'Cohort', 'Submissions', 'Avg Score %', 'Wellness', 'Risk', 'Last Submission']}
+              rows={studentTableExportRows}
+              disabled={selectedRows.length === 0}
+            />
             {(selectedCohort !== 'ALL' || riskFilter !== 'ALL') && (
               <button onClick={clearFilters} className="text-xs font-black text-blue-600 hover:text-blue-700">
                 Clear filters
@@ -554,6 +593,16 @@ export const ReportsPage: React.FC = () => {
             <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4 flex items-center gap-2">
               <Activity size={14} /> Subject breakdown
             </h4>
+            <ExportMenu
+              title="Subject breakdown"
+              subtitle="Average marks by subject for the current view"
+              fileName="reports-subject-breakdown"
+              orgName={organization?.name}
+              orgLogoUrl={organization?.logo_url}
+              headers={['Subject', 'Students', 'Avg Mark %', 'Latest Avg %']}
+              rows={subjectExportRows}
+              disabled={detail.subjects.length === 0}
+            />
             {detail.subjects.length === 0 ? (
               <p className="text-sm text-gray-400">No subject marks in this view yet.</p>
             ) : (

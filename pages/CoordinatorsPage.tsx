@@ -18,6 +18,7 @@ import {
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { StudentDetailModal } from '../components/common/StudentDetailModal';
+import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import { supabase } from '../services/supabase';
 import {
@@ -180,6 +181,16 @@ export const CoordinatorsPage: React.FC = () => {
   const activeCoordinators = useMemo(
     () => coordinators.filter((c) => c.status === 'ACTIVE'),
     [coordinators],
+  );
+
+  const coordinatorExportRows = useMemo(
+    () => coordinators.map((coordinator) => [
+      `${coordinator.first_name} ${coordinator.last_name}`.trim(),
+      coordinator.email,
+      students.filter((s) => s.coordinator_id === coordinator.id).length,
+      coordinator.status === 'ACTIVE' ? 'Active' : coordinator.status === 'DISABLED' ? 'Disabled' : coordinator.status,
+    ]),
+    [coordinators, students],
   );
 
   const loginUrl = `${window.location.origin}/?org=${encodeURIComponent(organization?.slug ?? '')}`;
@@ -718,15 +729,27 @@ export const CoordinatorsPage: React.FC = () => {
             Create coordinator accounts, reset passwords, and reassign students
           </p>
         </div>
-        <button
-          onClick={() => {
-            setAddOpen(true);
-            setAddError('');
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
-        >
-          <UserPlus size={16} /> Add Coordinator
-        </button>
+        <div className="flex items-center gap-2">
+          <ExportMenu
+            title="Coordinators"
+            subtitle="Coordinator accounts and assigned student counts"
+            fileName="coordinators"
+            orgName={organization?.name}
+            orgLogoUrl={organization?.logo_url}
+            headers={['Coordinator', 'Email', 'Students', 'Status']}
+            rows={coordinatorExportRows}
+            disabled={coordinators.length === 0}
+          />
+          <button
+            onClick={() => {
+              setAddOpen(true);
+              setAddError('');
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors shadow-sm"
+          >
+            <UserPlus size={16} /> Add Coordinator
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
