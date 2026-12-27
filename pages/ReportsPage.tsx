@@ -212,6 +212,39 @@ export const ReportsPage: React.FC = () => {
     ]),
     [detail.subjects],
   );
+
+  const cohortExportRows = useMemo(
+    () => cohorts.map((c) => {
+      const group = perfRows.filter((r) => cohortKey(r.student) === c.cohort);
+      const pending = pendingCount(group);
+      return [
+        c.cohort,
+        c.students,
+        c.students - pending,
+        pending,
+        c.avgScore !== null ? `${c.avgScore.toFixed(1)}%` : '—',
+        c.atRisk,
+        c.critical,
+        c.successRate !== null ? `${c.successRate.toFixed(1)}%` : '—',
+        wellnessAverage(group) !== null ? `${wellnessAverage(group)!.toFixed(1)}/5` : '—',
+      ];
+    }),
+    [cohorts, perfRows],
+  );
+
+  const trendExportRows = useMemo(
+    () => trend.map((t) => [t.label, `${t.avg.toFixed(1)}%`, t.count]),
+    [trend],
+  );
+
+  const riskExportRows = useMemo(
+    () => RISK_ORDER.map((band) => [
+      RISK_META[band].label,
+      counts[band],
+      students.length ? `${((counts[band] / students.length) * 100).toFixed(1)}%` : '—',
+    ]),
+    [counts, students.length],
+  );
   const clearFilters = () => {
     setSelectedCohort('ALL');
     setRiskFilter('ALL');
@@ -335,9 +368,21 @@ export const ReportsPage: React.FC = () => {
 
       <div className="grid grid-cols-1 xl:grid-cols-[340px_1fr] gap-4">
         <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100">
-            <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Cohorts</h3>
-            <p className="text-xs text-gray-500 mt-1">Select a cohort to inspect students and subjects.</p>
+          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Cohorts</h3>
+              <p className="text-xs text-gray-500 mt-1">Select a cohort to inspect students and subjects.</p>
+            </div>
+            <ExportMenu
+              title="Cohort performance"
+              subtitle="Students, submissions, averages, risk and wellness by cohort"
+              fileName="reports-cohorts"
+              orgName={organization?.name}
+              orgLogoUrl={organization?.logo_url}
+              headers={['Cohort', 'Students', 'Submitted', 'Pending', 'Avg Score %', 'At Risk', 'Critical', 'Success Rate %', 'Avg Wellness']}
+              rows={cohortExportRows}
+              disabled={cohorts.length === 0}
+            />
           </div>
           <div className="divide-y divide-gray-100 max-h-[520px] overflow-y-auto">
             <button
@@ -384,7 +429,19 @@ export const ReportsPage: React.FC = () => {
                   <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Score trend — last 8 weeks</h3>
                   <p className="text-xs text-gray-500 mt-1">Average subject mark per week across submissions.</p>
                 </div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">Live</span>
+                <div className="flex items-center gap-2">
+                  <ExportMenu
+                    title="Score trend"
+                    subtitle="Average subject mark per week across submissions"
+                    fileName="reports-score-trend"
+                    orgName={organization?.name}
+                    orgLogoUrl={organization?.logo_url}
+                    headers={['Week', 'Avg Score %', 'Submissions']}
+                    rows={trendExportRows}
+                    disabled={trend.every((t) => t.count === 0)}
+                  />
+                  <span className="text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">Live</span>
+                </div>
               </div>
               {trend.every((t) => t.count === 0) ? (
                 <div className="h-56 flex items-center justify-center text-sm text-gray-400">Insufficient data for trend</div>
@@ -410,7 +467,19 @@ export const ReportsPage: React.FC = () => {
             </div>
 
             <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5">
-              <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Risk mix</h3>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Risk mix</h3>
+                <ExportMenu
+                  title="Risk mix"
+                  subtitle="Student counts and share by risk band"
+                  fileName="reports-risk-mix"
+                  orgName={organization?.name}
+                  orgLogoUrl={organization?.logo_url}
+                  headers={['Risk', 'Students', 'Share']}
+                  rows={riskExportRows}
+                  disabled={students.length === 0}
+                />
+              </div>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -442,11 +511,21 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Cohort comparison</h3>
                 <p className="text-xs text-gray-500 mt-1">Click a bar to open that cohort.</p>
               </div>
+              <ExportMenu
+                title="Cohort comparison"
+                subtitle="Average score and student count by cohort"
+                fileName="reports-cohort-comparison"
+                orgName={organization?.name}
+                orgLogoUrl={organization?.logo_url}
+                headers={['Cohort', 'Students', 'Avg Score %', 'Success Rate %']}
+                rows={cohortChartData.map((c) => [c.fullName, c.students, `${c.avg.toFixed(1)}%`, `${c.success.toFixed(1)}%`])}
+                disabled={cohortChartData.length === 0}
+              />
             </div>
             {cohortChartData.length === 0 ? (
               <div className="h-56 flex items-center justify-center text-sm text-gray-400">No cohort data yet</div>
@@ -662,6 +741,8 @@ export const ReportsPage: React.FC = () => {
           performance={selectedStudentRow.performance}
           submissions={selectedStudentSubs}
           coordinatorName={selectedStudentRow.student.coordinator_id ? coordinatorNameById.get(selectedStudentRow.student.coordinator_id) ?? '' : ''}
+          orgName={organization?.name}
+          orgLogoUrl={organization?.logo_url}
           onClose={() => setSelectedStudentId(null)}
         />
       )}

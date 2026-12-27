@@ -1051,6 +1051,8 @@ export const StudentsPage: React.FC = () => {
           performance={detailsPerformance}
           submissions={detailsSubmissions}
           coordinatorName={detailsCoordinatorName}
+          orgName={organization?.name}
+          orgLogoUrl={organization?.logo_url}
           onClose={() => setDetailsStudent(null)}
         >
           {isOrgAdmin && (

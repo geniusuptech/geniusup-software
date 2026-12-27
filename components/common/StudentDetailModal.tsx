@@ -16,6 +16,7 @@ import {
 import type { StudentWithCoordinator, SubmissionWithStudent } from '../../types';
 import type { StudentPerformance } from '../../utils/globalState';
 import { hasPendingReminderSubmission, pendingReminderCount } from '../../utils/studentUtils';
+import { ExportMenu } from './ExportMenu';
 
 type DetailTab = 'overview' | 'submissions' | 'evidence';
 
@@ -104,6 +105,8 @@ interface StudentDetailModalProps {
   performance: StudentPerformance;
   submissions: SubmissionWithStudent[];
   coordinatorName?: string;
+  orgName?: string;
+  orgLogoUrl?: string | null;
   onClose: () => void;
   children?: React.ReactNode;
 }
@@ -113,6 +116,8 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   performance,
   submissions,
   coordinatorName,
+  orgName,
+  orgLogoUrl,
   onClose,
   children,
 }) => {
@@ -154,6 +159,25 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   }, [history]);
 
   const latestSubmission = history[0] ?? null;
+  const submissionExportRows = useMemo(
+    () => history.map((submission) => {
+      const avg = submissionAvg(submission);
+      const wellness = wellnessOf(submission);
+      const assessments = assessmentsOf(submission);
+      const subjectCount = Array.isArray(submission.marks_json?.subjects) ? submission.marks_json.subjects.length : 0;
+      const evidenceCount = assessments.filter((a) => a.proof).length + (submission.proof ? 1 : 0);
+      return [
+        formatDateTime(submission.submitted_at),
+        avg !== null ? `${avg.toFixed(1)}%` : '—',
+        wellness !== null ? `${wellness}/5` : '—',
+        subjectCount,
+        assessments.length,
+        evidenceCount,
+        submission.notes?.trim() ? submission.notes : '—',
+      ];
+    }),
+    [history],
+  );
   const latestAvg = latestSubmission ? submissionAvg(latestSubmission) : null;
   const latestWellness = latestSubmission ? wellnessOf(latestSubmission) : null;
   const reminderEmails = pendingReminderCount(student);
@@ -216,9 +240,21 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               {student.email} · {cohort} · {coordinator}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors" aria-label="Close">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <ExportMenu
+              title={`${name} submissions`}
+              subtitle="Submission history, marks, wellness and notes for this student"
+              fileName={`student-${student.id}-submissions`}
+              orgName={orgName}
+              orgLogoUrl={orgLogoUrl}
+              headers={['Submitted', 'Avg Score %', 'Wellness', 'Subjects', 'Assessments', 'Evidence Files', 'Notes']}
+              rows={submissionExportRows}
+              disabled={history.length === 0}
+            />
+            <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors" aria-label="Close">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 overflow-y-auto space-y-6">

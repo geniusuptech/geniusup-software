@@ -731,6 +731,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
           student={selectedRow.student}
           performance={selectedRow.performance}
           submissions={submissions.filter((s) => s.student_id === selectedRow.student.id)}
+          orgName={organization?.name}
+          orgLogoUrl={organization?.logo_url}
           onClose={() => setSelectedRow(null)}
         />
       )}

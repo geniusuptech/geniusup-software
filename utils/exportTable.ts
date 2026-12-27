@@ -104,13 +104,27 @@ async function loadImageDataUrl(url?: string | null): Promise<string | null> {
   }
 }
 
-function drawFooter(doc: jsPDF): void {
+function drawFooter(doc: jsPDF, geniusLogo?: string | null): void {
   const pageHeight = doc.internal.pageSize.getHeight();
   const pageWidth = doc.internal.pageSize.getWidth();
+  const logoSize = 18;
+  const gap = 8;
+  const text = 'Powered by GeniusUp';
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
-  doc.text('Powered by GeniusUp', pageWidth / 2, pageHeight - 18, { align: 'center' });
+  const textWidth = doc.getTextWidth(text);
+  const totalWidth = geniusLogo ? logoSize + gap + textWidth : textWidth;
+  const startX = (pageWidth - totalWidth) / 2;
+  const baseline = pageHeight - 24;
+  if (geniusLogo) {
+    try {
+      doc.addImage(geniusLogo, imageFormat(geniusLogo), startX, baseline - logoSize + 4, logoSize, logoSize);
+    } catch {
+      // fall back to text-only footer
+    }
+  }
+  doc.text(text, startX + (geniusLogo ? logoSize + gap : 0), baseline);
 }
 
 export async function exportRowsToPdf(options: ExportTableOptions): Promise<void> {
@@ -151,22 +165,8 @@ export async function exportRowsToPdf(options: ExportTableOptions): Promise<void
     headStyles: { fillColor: BLUE, textColor: 255, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [248, 250, 252] },
     margin: { left: 36, right: 36, bottom: 48 },
-    didDrawPage: () => drawFooter(doc),
+    didDrawPage: () => drawFooter(doc, geniusLogo),
   });
-
-  if (geniusLogo) {
-    try {
-      const pageHeight = doc.internal.pageSize.getHeight();
-      doc.addImage(geniusLogo, imageFormat(geniusLogo), pageWidth / 2 - 34, pageHeight - 34, 22, 22);
-      doc.setTextColor(...GREY);
-      doc.setFontSize(8);
-      doc.text('Powered by GeniusUp', pageWidth / 2 + 12, pageHeight - 22);
-    } catch {
-      drawFooter(doc);
-    }
-  } else {
-    drawFooter(doc);
-  }
 
   doc.save(`${safeFileName(options.fileName)}.pdf`);
 }
