@@ -270,6 +270,7 @@ export interface StudentRecord {
   submission_token: string;
   token_expires_at: string | null;
   last_reminder_sent_at: string | null;
+  pending_reminder_count: number;
   created_at: string;
 }
 
@@ -345,4 +346,16 @@ export interface StudentImportRow {
   cohort?: string;
   coordinator_first_name?: string;
   coordinator_last_name?: string;
+}
+
+export interface StaffMessage {
+  id: string;
+  organization_id: string;
+  sender_id: string;
+  recipient_id: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  edited_at: string | null;
+  deleted_at: string | null;
 }

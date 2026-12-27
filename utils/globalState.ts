@@ -4,6 +4,7 @@ import type {
   OrgMatrixRow,
   Organization,
   Profile,
+  StaffMessage,
   StudentRecord,
   StudentWithCoordinator,
   SubmissionWithStudent,
@@ -40,6 +41,7 @@ const studentsStore = createStore<StudentWithCoordinator[]>([]);
 const submissionsStore = createStore<SubmissionWithStudent[]>([]);
 const coordinatorsStore = createStore<Profile[]>([]);
 const organizationsStore = createStore<OrgMatrixRow[]>([]);
+const staffMessagesStore = createStore<StaffMessage[]>([]);
 
 let activeProfile: Profile | null = null;
 let realtimeChannel: RealtimeChannel | null = null;
@@ -169,12 +171,36 @@ export async function refreshOrganizations(): Promise<void> {
   organizationsStore.set(rows);
 }
 
+export async function refreshStaffMessages(): Promise<void> {
+  const profile = activeProfile;
+  if (!profile || (profile.role !== 'ORG_ADMIN' && profile.role !== 'COORDINATOR')) {
+    staffMessagesStore.set([]);
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('staff_messages')
+    .select('*')
+    .eq('organization_id', profile.organization_id)
+    .or(`sender_id.eq.${profile.id},recipient_id.eq.${profile.id}`)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (error) {
+    console.error('Failed to load staff messages:', error.message);
+    return;
+  }
+  staffMessagesStore.set((data ?? []) as StaffMessage[]);
+}
+
 export async function refreshAll(): Promise<void> {
   await Promise.all([
     refreshStudents(),
     refreshSubmissions(),
     refreshCoordinators(),
     refreshOrganizations(),
+    refreshStaffMessages(),
   ]);
 }
 
@@ -205,6 +231,9 @@ function startRealtime(): void {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
       void refreshCoordinators();
       void refreshOrganizations();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_messages' }, () => {
+      void refreshStaffMessages();
     })
     .subscribe();
 }
@@ -241,6 +270,9 @@ export const getGlobalCoordinators = coordinatorsStore.getData;
 
 export const subscribeToOrganizations = organizationsStore.subscribe;
 export const getGlobalOrganizations = organizationsStore.getData;
+
+export const subscribeToStaffMessages = staffMessagesStore.subscribe;
+export const getGlobalStaffMessages = staffMessagesStore.getData;
 
 // ---------------------------------------------------------------------------
 // Writes
@@ -360,6 +392,55 @@ export async function recordImportBatch(params: {
   if (error) console.error('Failed to record import batch:', error.message);
 }
 
+export async function sendStaffMessage(
+  recipientId: string,
+  body: string,
+): Promise<{ error?: string }> {
+  const profile = activeProfile;
+  if (!profile?.organization_id) return { error: 'Organization not found for this account.' };
+  const text = body.trim();
+  if (!text) return { error: 'Message cannot be empty.' };
+
+  const { error } = await supabase.from('staff_messages').insert({
+    organization_id: profile.organization_id,
+    sender_id: profile.id,
+    recipient_id: recipientId,
+    body: text.slice(0, 4000),
+  });
+  if (error) return { error: error.message };
+  await refreshStaffMessages();
+  return {};
+}
+
+export async function editStaffMessage(messageId: string, body: string): Promise<{ error?: string }> {
+  const text = body.trim();
+  if (!text) return { error: 'Message cannot be empty.' };
+  const { error } = await supabase
+    .from('staff_messages')
+    .update({ body: text.slice(0, 4000), edited_at: new Date().toISOString() })
+    .eq('id', messageId);
+  if (error) return { error: error.message };
+  await refreshStaffMessages();
+  return {};
+}
+
+export async function deleteStaffMessage(messageId: string): Promise<{ error?: string }> {
+  const { error } = await supabase
+    .from('staff_messages')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', messageId);
+  if (error) return { error: error.message };
+  await refreshStaffMessages();
+  return {};
+}
+
+export async function markStaffMessagesRead(messageIds: string[]): Promise<void> {
+  if (messageIds.length === 0) return;
+  const { error } = await supabase.rpc('mark_staff_messages_read', { p_ids: messageIds });
+  if (error) console.error('Failed to mark staff messages read:', error.message);
+  await refreshStaffMessages();
+}
+
 export async function sendLinkReminders(
   studentIds: string[],
 ): Promise<{ sent: number; failed: number; skipped: number; error?: string }> {
@@ -422,6 +503,7 @@ export interface StudentPerformance {
   totalSubmissions: number;
   latestSubmission?: SubmissionWithStudent | null;
   subjects: SubjectMark[];
+  assessments: AssessmentMark[];
   wellnessRating: number | null;
   latestWellnessRating: number | null;
   averageMark: number | null;
@@ -434,21 +516,80 @@ export interface SubjectMark {
   latest: boolean;
 }
 
-function extractMarks(submission: SubmissionWithStudent): { subjects: SubjectMark[]; wellness: number | null } {
+export interface AssessmentMark {
+  subject: string;
+  assessment_type: string | null;
+  mark: number;
+  weight: number;
+  date: string | null;
+  latest: boolean;
+}
+
+function numeric(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function assessmentRows(raw: unknown): AssessmentMark[] {
+  if (!Array.isArray(raw)) return [];
+  const rows: AssessmentMark[] = [];
+  raw.forEach((entry) => {
+    const item = (entry ?? {}) as Record<string, unknown>;
+    const mark = numeric(item.mark ?? item.percentage ?? item.score);
+    if (mark === null) return;
+    rows.push({
+      subject: String(item.subject ?? '').trim() || 'Unknown',
+      assessment_type: String(item.assessment_type ?? item.type ?? '').trim() || null,
+      mark,
+      weight: Math.max(0, numeric(item.weight) ?? 0),
+      date: item.date ? String(item.date) : null,
+      latest: false,
+    });
+  });
+  return rows;
+}
+
+function weightedSubjectMarks(assessments: AssessmentMark[]): SubjectMark[] {
+  const map = new Map<string, { weighted: number; weight: number; count: number; sum: number }>();
+  assessments.forEach((a) => {
+    const entry = map.get(a.subject) ?? { weighted: 0, weight: 0, count: 0, sum: 0 };
+    entry.weighted += a.mark * (a.weight > 0 ? a.weight : 1);
+    entry.weight += a.weight > 0 ? a.weight : 1;
+    entry.count += 1;
+    entry.sum += a.mark;
+    map.set(a.subject, entry);
+  });
+  return Array.from(map.entries()).map(([subject, entry]) => ({
+    subject,
+    mark: entry.weight > 0 ? entry.weighted / entry.weight : entry.sum / entry.count,
+    latest: false,
+  }));
+}
+
+function extractMarks(submission: SubmissionWithStudent): {
+  subjects: SubjectMark[];
+  assessments: AssessmentMark[];
+  wellness: number | null;
+} {
   const marks = submission.marks_json ?? {};
-  const wellness = Number(marks.wellness_rating);
+  const wellness = numeric(marks.wellness_rating);
+  const assessments = assessmentRows(marks.assessments);
   let subjects: SubjectMark[] = [];
-  if (Array.isArray(marks.subjects)) {
+
+  if (assessments.length > 0) {
+    subjects = weightedSubjectMarks(assessments);
+  } else if (Array.isArray(marks.subjects)) {
     subjects = marks.subjects.map((s) => {
       const entry = s as { subject?: string; mark?: unknown };
       return {
         subject: String(entry.subject ?? '').trim() || 'Unknown',
-        mark: Number.isFinite((entry.mark as unknown) as number) ? (entry.mark as unknown) as number : 0,
+        mark: numeric(entry.mark) ?? 0,
         latest: false,
       };
     });
   }
-  return { subjects, wellness: Number.isFinite(wellness) ? wellness : null };
+
+  return { subjects, assessments, wellness };
 }
 
 export function buildStudentPerformance(
@@ -456,45 +597,34 @@ export function buildStudentPerformance(
   submissions: SubmissionWithStudent[],
 ): StudentPerformance {
   const studentSubs = submissions.filter((s) => s.student_id === studentId);
-  const ordered = studentSubs.slice().sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
+  const ordered = studentSubs
+    .slice()
+    .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
   const latest = ordered[0] ?? null;
 
   const subjects: SubjectMark[] = [];
+  const assessments: AssessmentMark[] = [];
   let wellnessRating: number | null = null;
-  let latestWellnessRating: number | null = null;
   let lastMarkDate: string | null = null;
 
   ordered.forEach((submission) => {
-    const { subjects: subSubjects, wellness } = extractMarks(submission);
-    latestWellnessRating = wellness;
+    const { subjects: subSubjects, assessments: subAssessments, wellness } = extractMarks(submission);
     if (!wellnessRating && wellness) wellnessRating = wellness;
+    subAssessments.forEach((a) => {
+      assessments.push({ ...a, latest: latest?.id === submission.id });
+    });
     subSubjects.forEach((s) => {
-      const existing = subjects.find((m) => m.subject === s.subject);
-      if (existing) {
-        const newMark = Math.max(existing.mark, s.mark);
-        if (newMark > existing.mark) {
-          existing.mark = newMark;
-          existing.latest = latest?.id === submission.id;
-        }
-      } else {
+      if (!subjects.some((m) => m.subject === s.subject)) {
         subjects.push({ ...s, latest: latest?.id === submission.id });
       }
     });
     if (submission.submitted_at > lastMarkDate) lastMarkDate = submission.submitted_at;
   });
 
-  if (latest) {
-    const { subjects: latestSubs, wellness: latestWell } = extractMarks(latest);
-    latestSubs.forEach((s) => {
-      const existing = subjects.find((m) => m.subject === s.subject);
-      if (existing) existing.latest = true;
-    });
-    if (latestWell) latestWellnessRating = latestWell;
-  }
-
+  const { wellness: latestWell } = latest ? extractMarks(latest) : { wellness: null };
   const marks = subjects.map((s) => s.mark);
   const averageMark = marks.length > 0 && marks.some((m) => m > 0)
-    ? (marks.reduce((a, b) => a + b, 0) / marks.length)
+    ? marks.reduce((a, b) => a + b, 0) / marks.length
     : null;
 
   return {
@@ -502,8 +632,9 @@ export function buildStudentPerformance(
     totalSubmissions: ordered.length,
     latestSubmission: latest,
     subjects,
+    assessments,
     wellnessRating,
-    latestWellnessRating,
+    latestWellnessRating: latestWell ?? wellnessRating,
     averageMark,
     lastMarkDate: lastMarkDate ?? null,
   };

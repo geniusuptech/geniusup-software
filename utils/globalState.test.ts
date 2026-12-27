@@ -37,6 +37,7 @@ function makeStudent(overrides: Partial<StudentRecord>): StudentWithCoordinator 
     submission_token: 'tok',
     token_expires_at: null,
     last_reminder_sent_at: null,
+    pending_reminder_count: 0,
     created_at: '2026-01-01T00:00:00Z',
     ...overrides,
   };

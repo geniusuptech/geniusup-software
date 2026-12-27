@@ -1,10 +1,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, TrendingUp, CheckCircle2, FileBarChart, Download, AlertTriangle } from 'lucide-react';
+import {
+  Users,
+  TrendingUp,
+  CheckCircle2,
+  FileBarChart,
+  Download,
+  AlertTriangle,
+  ChevronRight,
+  Activity,
+  Clock,
+  HeartPulse,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  Cell,
+  PieChart,
+  Pie,
+  Legend,
+} from 'recharts';
 import { StatCard } from '../components/common/StatCard';
+import { StudentDetailModal } from '../components/common/StudentDetailModal';
 import { useAuth } from '../services/authService';
 import {
+  getGlobalCoordinators,
   getGlobalStudents,
   getGlobalSubmissions,
+  subscribeToCoordinators,
   subscribeToStudents,
   subscribeToSubmissions,
 } from '../utils/globalState';
@@ -15,27 +44,144 @@ import {
   averageScore,
   successRate,
   weeklyTrend,
+  subjectBreakdown,
+  wellnessAverage,
+  pendingCount,
   RISK_META,
   RISK_ORDER,
+  riskLabel,
+  type RiskBand,
 } from '../utils/analytics';
 import { exportToExcel } from '../utils/exportUtils';
-import type { StudentWithCoordinator, SubmissionWithStudent } from '../types';
+import type { Profile, StudentWithCoordinator, SubmissionWithStudent } from '../types';
+
+const cohortKey = (student: StudentWithCoordinator) => student.cohort?.trim() || 'Unassigned';
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const RiskPill: React.FC<{ band: RiskBand }> = ({ band }) => (
+  <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${RISK_META[band].badge}`}>
+    {RISK_META[band].label}
+  </span>
+);
 
 export const ReportsPage: React.FC = () => {
   const { profile } = useAuth();
   const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
   const [submissions, setSubmissions] = useState<SubmissionWithStudent[]>(getGlobalSubmissions());
+  const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
+  const [selectedCohort, setSelectedCohort] = useState<string>('ALL');
+  const [riskFilter, setRiskFilter] = useState<'ALL' | RiskBand>('ALL');
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(() => subscribeToSubmissions(setSubmissions), []);
+  useEffect(() => subscribeToCoordinators(setCoordinators), []);
 
   const perfRows = useMemo(() => buildPerfRows(students, submissions), [students, submissions]);
-  const counts = useMemo(() => riskCounts(perfRows), [perfRows]);
   const cohorts = useMemo(() => cohortBreakdown(perfRows), [perfRows]);
-  const avg = useMemo(() => averageScore(perfRows), [perfRows]);
-  const success = useMemo(() => successRate(perfRows), [perfRows]);
-  const trend = useMemo(() => weeklyTrend(submissions, 8), [submissions]);
+
+  const selectedRows = useMemo(() => {
+    const cohortRows =
+      selectedCohort === 'ALL'
+        ? perfRows
+        : perfRows.filter((r) => cohortKey(r.student) === selectedCohort);
+    return riskFilter === 'ALL' ? cohortRows : cohortRows.filter((r) => r.risk === riskFilter);
+  }, [perfRows, selectedCohort, riskFilter]);
+
+  const scopedStudentIds = useMemo(
+    () => new Set(selectedRows.map((r) => r.student.id)),
+    [selectedRows],
+  );
+  const scopedSubmissions = useMemo(
+    () => submissions.filter((s) => scopedStudentIds.has(s.student_id)),
+    [submissions, scopedStudentIds],
+  );
+
+  const counts = useMemo(() => riskCounts(selectedRows), [selectedRows]);
+  const avg = useMemo(() => averageScore(selectedRows), [selectedRows]);
+  const success = useMemo(() => successRate(selectedRows), [selectedRows]);
+  const trend = useMemo(() => weeklyTrend(scopedSubmissions, 8), [scopedSubmissions]);
   const maxTrend = Math.max(...trend.map((t) => t.avg), 1);
+
+  const coordinatorNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    coordinators.forEach((c) => map.set(c.id, `${c.first_name} ${c.last_name}`.trim()));
+    return map;
+  }, [coordinators]);
+
+  const detail = useMemo(
+    () => ({
+      students: selectedRows.length,
+      pending: pendingCount(selectedRows),
+      submitted: selectedRows.length - pendingCount(selectedRows),
+      avgScore: averageScore(selectedRows),
+      successRate: successRate(selectedRows),
+      wellness: wellnessAverage(selectedRows),
+      risks: riskCounts(selectedRows),
+      subjects: subjectBreakdown(selectedRows),
+    }),
+    [selectedRows],
+  );
+
+  const selectedStudentRow = useMemo(
+    () => perfRows.find((r) => r.student.id === selectedStudentId) ?? null,
+    [perfRows, selectedStudentId],
+  );
+
+  const selectedStudentSubs = useMemo(
+    () =>
+      selectedStudentId
+        ? submissions.filter((s) => s.student_id === selectedStudentId)
+        : [],
+    [submissions, selectedStudentId],
+  );
+
+  const cohortChartData = useMemo(
+    () =>
+      cohorts.map((c) => ({
+        name: c.cohort.length > 18 ? `${c.cohort.slice(0, 18)}…` : c.cohort,
+        fullName: c.cohort,
+        avg: c.avgScore ?? 0,
+        students: c.students,
+        success: c.successRate ?? 0,
+        attention: c.atRisk + c.critical,
+      })),
+    [cohorts],
+  );
+
+  const riskChartData = useMemo(
+    () =>
+      RISK_ORDER.map((band) => ({
+        name: RISK_META[band].label,
+        value: counts[band],
+        band,
+      })),
+    [counts],
+  );
+
+  const bestCohort = useMemo(() => {
+    const scored = cohorts.filter((c) => c.avgScore !== null);
+    if (!scored.length) return null;
+    return scored.reduce((a, b) => ((a.avgScore ?? -1) >= (b.avgScore ?? -1) ? a : b));
+  }, [cohorts]);
+
+  const overviewPending = useMemo(() => pendingCount(perfRows), [perfRows]);
+  const overviewWellness = useMemo(() => wellnessAverage(perfRows), [perfRows]);
+  const clearFilters = () => {
+    setSelectedCohort('ALL');
+    setRiskFilter('ALL');
+  };
+  const openBestCohort = () => {
+    if (!bestCohort) return;
+    setSelectedCohort(bestCohort.cohort);
+    setRiskFilter('ALL');
+  };
 
   const handleExport = () => {
     const summary = [
@@ -57,29 +203,35 @@ export const ReportsPage: React.FC = () => {
       ]),
     ];
     const studentRows = [
-      ['Student', 'Email', 'Cohort', 'Coordinator', 'Avg Score %', 'Risk', 'Last Activity'],
+      ['Student', 'Email', 'Cohort', 'Coordinator', 'Submissions', 'Avg Score %', 'Wellness', 'Risk', 'Last Activity'],
       ...perfRows.map((r) => [
         `${r.student.first_name} ${r.student.last_name}`.trim(),
         r.student.email,
-        r.student.cohort || '—',
-        r.student.coordinator
-          ? `${r.student.coordinator.first_name} ${r.student.coordinator.last_name}`.trim()
-          : '—',
+        cohortKey(r.student),
+        r.student.coordinator_id ? coordinatorNameById.get(r.student.coordinator_id) ?? '—' : '—',
+        r.performance.totalSubmissions,
         r.performance.averageMark !== null ? r.performance.averageMark.toFixed(1) : '—',
+        r.performance.latestWellnessRating !== null ? `${r.performance.latestWellnessRating}/5` : '—',
         RISK_META[r.risk].label,
         r.performance.lastMarkDate ?? '—',
       ]),
     ];
     const cohortRows = [
-      ['Cohort', 'Students', 'Avg Score %', 'At Risk', 'Critical', 'Success Rate %'],
-      ...cohorts.map((c) => [
-        c.cohort,
-        c.students,
-        c.avgScore !== null ? c.avgScore.toFixed(1) : '—',
-        c.atRisk,
-        c.critical,
-        c.successRate !== null ? c.successRate.toFixed(1) : '—',
-      ]),
+      ['Cohort', 'Students', 'Submitted', 'Pending', 'Avg Score %', 'At Risk', 'Critical', 'Success Rate %', 'Avg Wellness'],
+      ...cohorts.map((c) => {
+        const group = perfRows.filter((r) => cohortKey(r.student) === c.cohort);
+        return [
+          c.cohort,
+          c.students,
+          group.filter((r) => r.performance.totalSubmissions > 0).length,
+          group.filter((r) => r.performance.totalSubmissions === 0).length,
+          c.avgScore !== null ? c.avgScore.toFixed(1) : '—',
+          c.atRisk,
+          c.critical,
+          c.successRate !== null ? c.successRate.toFixed(1) : '—',
+          wellnessAverage(group) !== null ? wellnessAverage(group)!.toFixed(1) : '—',
+        ];
+      }),
     ];
     exportToExcel(
       [
@@ -91,13 +243,17 @@ export const ReportsPage: React.FC = () => {
     );
   };
 
+  const chartTooltip = {
+    contentStyle: { borderRadius: 12, border: '1px solid #E5E7EB', fontSize: 12, fontWeight: 700 },
+  };
+
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6 pb-24 relative">
+    <div className="p-8 max-w-[1600px] mx-auto space-y-6 pb-24 relative">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Reports &amp; Analytics</h1>
           <p className="text-gray-500 text-sm mt-0.5">
-            Performance snapshot across {profile?.role === 'COORDINATOR' ? 'your students' : 'your organization'}
+            Click any cohort, chart segment, or student to drill into the detail.
           </p>
         </div>
         <button
@@ -108,115 +264,329 @@ export const ReportsPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Students" value={students.length} icon={Users} color="blue" />
-        <StatCard label="Avg Score" value={avg !== null ? `${avg.toFixed(1)}%` : '—'} icon={TrendingUp} color="green" />
-        <StatCard label="Success Rate" value={success !== null ? `${success.toFixed(0)}%` : '—'} icon={CheckCircle2} color="purple" />
-        <StatCard label="Submissions" value={submissions.length} icon={FileBarChart} color="orange" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <StatCard label="Total Students" value={students.length} icon={Users} color="blue" onClick={clearFilters} />
+        <StatCard label="Submissions" value={submissions.length} icon={FileBarChart} color="orange" onClick={clearFilters} />
+        <StatCard label="Pending" value={overviewPending} icon={Clock} color="purple" onClick={() => { setSelectedCohort('ALL'); setRiskFilter('NO_DATA'); }} />
+        <StatCard
+          label="Avg Score"
+          value={avg !== null ? `${avg.toFixed(1)}%` : '—'}
+          icon={TrendingUp}
+          color="green"
+          onClick={openBestCohort}
+        />
+        <StatCard
+          label="Success Rate"
+          value={success !== null ? `${success.toFixed(0)}%` : '—'}
+          icon={CheckCircle2}
+          color="purple"
+          onClick={openBestCohort}
+        />
+        <StatCard
+          label="Wellness"
+          value={overviewWellness !== null ? `${overviewWellness.toFixed(1)}/5` : '—'}
+          icon={HeartPulse}
+          color="blue"
+          onClick={clearFilters}
+        />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">
-              Score Trend — Last 8 Weeks
-            </h3>
-            <span className="text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
-              Live
-            </span>
+      <div className="grid grid-cols-1 xl:grid-cols-[340px_1fr] gap-4">
+        <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-gray-100">
+            <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Cohorts</h3>
+            <p className="text-xs text-gray-500 mt-1">Select a cohort to inspect students and subjects.</p>
           </div>
-          {trend.every((t) => t.count === 0) ? (
-            <p className="text-sm text-gray-400 py-10 text-center">Insufficient data for trend</p>
-          ) : (
-            <div className="flex items-end gap-2 h-40">
-              {trend.map((t) => (
-                <div key={t.label} className="flex-1 flex flex-col items-center gap-1">
-                  <span className="text-[10px] font-bold text-gray-500">{t.count ? `${t.avg.toFixed(0)}%` : ''}</span>
-                  <div
-                    className="w-full rounded-t-md bg-blue-500/80 hover:bg-blue-600 transition-colors"
-                    style={{ height: `${Math.max((t.avg / maxTrend) * 120, t.count ? 6 : 2)}px` }}
-                    title={`${t.label}: ${t.avg.toFixed(1)}% (${t.count} submissions)`}
-                  />
-                  <span className="text-[9px] text-gray-400 truncate w-full text-center">{t.label}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">
-            Risk Distribution
-          </h3>
-          <div className="space-y-3">
-            {RISK_ORDER.map((band) => {
-              const c = counts[band];
-              const pct = students.length ? (c / students.length) * 100 : 0;
+          <div className="divide-y divide-gray-100 max-h-[520px] overflow-y-auto">
+            <button
+              onClick={() => setSelectedCohort('ALL')}
+              className={`w-full text-left px-5 py-4 transition-colors ${selectedCohort === 'ALL' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-black text-gray-900">All students</span>
+                <ChevronRight size={16} className="text-gray-400" />
+              </div>
+              <p className="text-xs text-gray-500 mt-1">{students.length} students · {submissions.length} submissions</p>
+            </button>
+            {cohorts.map((c) => {
+              const active = selectedCohort === c.cohort;
               return (
-                <div key={band} className="flex items-center gap-3">
-                  <span className={`w-20 text-xs font-bold ${RISK_META[band].badge} px-2 py-1 rounded-full text-center`}>
-                    {RISK_META[band].label}
-                  </span>
-                  <div className="flex-1 h-3 rounded-full bg-gray-100 overflow-hidden">
-                    <div className={`h-full ${RISK_META[band].bar}`} style={{ width: `${pct}%` }} />
+                <button
+                  key={c.cohort}
+                  onClick={() => setSelectedCohort(c.cohort)}
+                  className={`w-full text-left px-5 py-4 transition-colors ${active ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-black text-gray-900 truncate">{c.cohort}</span>
+                    <ChevronRight size={16} className={active ? 'text-blue-600' : 'text-gray-300'} />
                   </div>
-                  <span className="text-xs font-bold text-gray-600 w-16 text-right">
-                    {c} ({pct.toFixed(0)}%)
-                  </span>
-                </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-gray-500">
+                    <span>{c.students} students</span>
+                    <span>avg {c.avgScore !== null ? `${c.avgScore.toFixed(0)}%` : '—'}</span>
+                    <span>success {c.successRate !== null ? `${c.successRate.toFixed(0)}%` : '—'}</span>
+                    {(c.atRisk + c.critical) > 0 && (
+                      <span className="text-amber-600 font-bold">{c.atRisk + c.critical} need attention</span>
+                    )}
+                  </div>
+                </button>
               );
             })}
           </div>
-          {(counts.AT_RISK + counts.CRITICAL) > 0 && (
-            <div className="mt-4 flex items-start gap-2 bg-amber-50 border border-amber-100 text-amber-800 text-xs font-medium px-3 py-2 rounded-lg">
-              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-              {counts.AT_RISK + counts.CRITICAL} student{counts.AT_RISK + counts.CRITICAL === 1 ? '' : 's'} need attention
+        </div>
+
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2 rounded-2xl border border-gray-100 bg-white shadow-sm p-5">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Score trend — last 8 weeks</h3>
+                  <p className="text-xs text-gray-500 mt-1">Average subject mark per week across submissions.</p>
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-green-600 bg-green-50 px-2.5 py-1 rounded-full">Live</span>
+              </div>
+              {trend.every((t) => t.count === 0) ? (
+                <div className="h-56 flex items-center justify-center text-sm text-gray-400">Insufficient data for trend</div>
+              ) : (
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trend} margin={{ left: -20, right: 10, top: 10 }}>
+                      <defs>
+                        <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#1E71B8" stopOpacity={0.35} />
+                          <stop offset="100%" stopColor="#1E71B8" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F7" />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
+                      <Tooltip {...chartTooltip} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Avg score']} />
+                      <Area type="monotone" dataKey="avg" stroke="#1E71B8" strokeWidth={3} fill="url(#scoreFill)" name="Avg score" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </div>
-          )}
+
+            <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5">
+              <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Risk mix</h3>
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={riskChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={55}
+                      outerRadius={85}
+                      paddingAngle={3}
+                      onClick={(data) => {
+                        const band = (data as { band?: RiskBand }).band;
+                        if (band) {
+                          setSelectedCohort('ALL');
+                          setRiskFilter(band);
+                        }
+                      }}
+                    >
+                      {riskChartData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.band === 'SAFE' ? '#22C55E' : entry.band === 'AT_RISK' ? '#F59E0B' : entry.band === 'CRITICAL' ? '#EF4444' : '#CBD5E1'} />
+                      ))}
+                    </Pie>
+                    <Tooltip {...chartTooltip} />
+                    <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">Cohort comparison</h3>
+                <p className="text-xs text-gray-500 mt-1">Click a bar to open that cohort.</p>
+              </div>
+            </div>
+            {cohortChartData.length === 0 ? (
+              <div className="h-56 flex items-center justify-center text-sm text-gray-400">No cohort data yet</div>
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={cohortChartData} margin={{ left: -20, right: 10, top: 10 }} onClick={(state: any) => {
+                    const payload = state?.activePayload?.[0]?.payload as { fullName?: string } | undefined;
+                    if (payload?.fullName) {
+                      setSelectedCohort(payload.fullName);
+                      setRiskFilter('ALL');
+                    }
+                  }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F7" vertical={false} />
+                    <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} interval={0} angle={-18} textAnchor="end" height={55} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
+                    <Tooltip {...chartTooltip} formatter={(value: number, name: string) => [`${value.toFixed(1)}${name === 'avg' ? '%' : ''}`, name === 'avg' ? 'Avg score' : name === 'success' ? 'Success' : 'Students']} />
+                    <Bar dataKey="avg" name="avg" fill="#1E71B8" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="success" name="success" fill="#22C55E" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
-          <h3 className="text-sm font-bold text-gray-900 uppercase tracking-widest">
-            Performance by Cohort
-          </h3>
+      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+        <div className="px-6 py-5 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-widest text-gray-900">
+              {selectedCohort === 'ALL' ? 'All students' : selectedCohort}
+            </h3>
+            <p className="text-xs text-gray-500 mt-1">
+              {detail.students} students · {detail.submitted} submitted · {detail.pending} pending
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            {(selectedCohort !== 'ALL' || riskFilter !== 'ALL') && (
+              <button onClick={clearFilters} className="text-xs font-black text-blue-600 hover:text-blue-700">
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
-        {cohorts.length === 0 ? (
-          <div className="px-6 py-14 text-center text-gray-400 text-sm font-medium">No student data yet.</div>
-        ) : (
+
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 px-6 py-5 border-b border-gray-100 bg-gray-50/50">
+          {[
+            { label: 'Avg score', value: detail.avgScore !== null ? `${detail.avgScore.toFixed(1)}%` : '—', onClick: clearFilters },
+            { label: 'Success', value: detail.successRate !== null ? `${detail.successRate.toFixed(0)}%` : '—', onClick: clearFilters },
+            { label: 'Wellness', value: detail.wellness !== null ? `${detail.wellness.toFixed(1)}/5` : '—', onClick: clearFilters },
+            { label: 'At risk', value: detail.risks.AT_RISK, onClick: () => { setSelectedCohort('ALL'); setRiskFilter('AT_RISK'); } },
+            { label: 'Critical', value: detail.risks.CRITICAL, onClick: () => { setSelectedCohort('ALL'); setRiskFilter('CRITICAL'); } },
+          ].map((item) => (
+            <button key={item.label} onClick={item.onClick} className="rounded-xl bg-white border border-gray-100 px-4 py-3 text-left hover:border-blue-300 hover:shadow-sm transition-all">
+              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">{item.label}</p>
+              <p className="text-lg font-black text-gray-900 mt-1">{item.value}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[900px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                  <th className="px-6 py-3">Student</th>
+                  {profile?.role !== 'COORDINATOR' && <th className="px-6 py-3">Coordinator</th>}
                   <th className="px-6 py-3">Cohort</th>
-                  <th className="px-6 py-3">Students</th>
-                  <th className="px-6 py-3">Avg Score</th>
-                  <th className="px-6 py-3">At Risk</th>
-                  <th className="px-6 py-3">Critical</th>
-                  <th className="px-6 py-3">Success Rate</th>
+                  <th className="px-6 py-3">Subs</th>
+                  <th className="px-6 py-3">Avg</th>
+                  <th className="px-6 py-3">Wellness</th>
+                  <th className="px-6 py-3">Risk</th>
+                  <th className="px-6 py-3">Last activity</th>
                 </tr>
               </thead>
               <tbody>
-                {cohorts.map((c) => (
-                  <tr key={c.cohort} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
-                    <td className="px-6 py-4 text-sm font-bold text-gray-900">{c.cohort}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{c.students}</td>
-                    <td className="px-6 py-4 text-sm font-black text-gray-900">
-                      {c.avgScore !== null ? `${c.avgScore.toFixed(1)}%` : '—'}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-amber-600 font-bold">{c.atRisk}</td>
-                    <td className="px-6 py-4 text-sm text-red-600 font-bold">{c.critical}</td>
-                    <td className="px-6 py-4 text-sm font-bold text-gray-900">
-                      {c.successRate !== null ? `${c.successRate.toFixed(0)}%` : '—'}
+                {selectedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={profile?.role === 'COORDINATOR' ? 7 : 8} className="px-6 py-14 text-center text-gray-400 text-sm font-medium">
+                      No students in this view yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  selectedRows.map((row) => {
+                    const name = `${row.student.first_name} ${row.student.last_name}`.trim();
+                    const coordinator = row.student.coordinator_id ? coordinatorNameById.get(row.student.coordinator_id) : null;
+                    return (
+                      <tr
+                        key={row.student.id}
+                        onClick={() => setSelectedStudentId(row.student.id)}
+                        className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
+                      >
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3 min-w-[220px]">
+                            <img
+                              src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
+                              alt={name}
+                              className="h-9 w-9 rounded-lg object-cover border border-gray-100 shrink-0"
+                            />
+                            <div className="leading-tight min-w-0">
+                              <p className="text-sm font-bold text-gray-900 truncate">{name}</p>
+                              <p className="text-xs text-gray-400 truncate">{row.student.email}</p>
+                            </div>
+                          </div>
+                        </td>
+                        {profile?.role !== 'COORDINATOR' && (
+                          <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{coordinator ?? '—'}</td>
+                        )}
+                        <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{cohortKey(row.student)}</td>
+                        <td className="px-6 py-4 text-sm font-bold text-gray-900">{row.performance.totalSubmissions}</td>
+                        <td className="px-6 py-4">
+                          <span className="text-sm font-black text-gray-900">
+                            {row.performance.averageMark !== null ? `${row.performance.averageMark.toFixed(1)}%` : '—'}
+                          </span>
+                          {row.performance.averageMark !== null && (
+                            <span className="block text-[10px] font-bold text-gray-400 uppercase">{riskLabel(row.performance.averageMark)}</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-nowrap">
+                          {row.performance.latestWellnessRating !== null ? `${row.performance.latestWellnessRating}/5` : '—'}
+                        </td>
+                        <td className="px-6 py-4"><RiskPill band={row.risk} /></td>
+                        <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">{formatDate(row.performance.lastMarkDate)}</td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
-        )}
+
+          <div className="border-t lg:border-t-0 lg:border-l border-gray-100 p-5 bg-gray-50/40">
+            <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4 flex items-center gap-2">
+              <Activity size={14} /> Subject breakdown
+            </h4>
+            {detail.subjects.length === 0 ? (
+              <p className="text-sm text-gray-400">No subject marks in this view yet.</p>
+            ) : (
+              <div className="space-y-4 max-h-[520px] overflow-y-auto pr-1">
+                {detail.subjects.slice(0, 12).map((subject) => {
+                  const pct = Math.max(0, Math.min(100, subject.avgMark ?? 0));
+                  const color = (subject.avgMark ?? 0) >= 70 ? 'bg-green-500' : (subject.avgMark ?? 0) >= 50 ? 'bg-amber-500' : 'bg-red-500';
+                  return (
+                    <div key={subject.subject}>
+                      <div className="flex items-center justify-between gap-3 text-sm mb-1">
+                        <span className="font-bold text-gray-800 truncate">{subject.subject}</span>
+                        <span className="text-xs font-black text-gray-500 whitespace-nowrap">
+                          {subject.avgMark !== null ? `${subject.avgMark.toFixed(0)}%` : '—'} · {subject.students} students
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                        <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {detail.subjects.length > 12 && (
+              <p className="text-[11px] text-gray-400 mt-3">Showing top 12 subjects by average mark.</p>
+            )}
+          </div>
+        </div>
       </div>
+
+      {selectedStudentRow && (
+        <StudentDetailModal
+          student={selectedStudentRow.student}
+          performance={selectedStudentRow.performance}
+          submissions={selectedStudentSubs}
+          coordinatorName={selectedStudentRow.student.coordinator_id ? coordinatorNameById.get(selectedStudentRow.student.coordinator_id) ?? '' : ''}
+          onClose={() => setSelectedStudentId(null)}
+        />
+      )}
+
+      {(counts.AT_RISK + counts.CRITICAL) > 0 && (
+        <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 text-amber-800 text-xs font-medium px-4 py-3 rounded-xl">
+          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+          {counts.AT_RISK + counts.CRITICAL} student{counts.AT_RISK + counts.CRITICAL === 1 ? '' : 's'} are at risk or critical — click their row for the deep dive.
+        </div>
+      )}
     </div>
   );
 };

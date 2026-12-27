@@ -105,6 +105,14 @@ Deno.serve(async (req: Request) => {
         return json({ error: insertError?.message ?? 'Failed to save submission' }, 500);
       }
 
+      const { error: reminderResetError } = await result.admin
+        .from('students')
+        .update({ pending_reminder_count: 0 })
+        .eq('id', result.student.id);
+      if (reminderResetError) {
+        console.error('Failed to reset pending reminder count:', reminderResetError.message);
+      }
+
       return json({
         success: true,
         submission_id: submission.id,

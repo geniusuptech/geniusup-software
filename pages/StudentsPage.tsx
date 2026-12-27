@@ -16,9 +16,12 @@ import {
   FileSpreadsheet,
   AlertTriangle,
   BarChart3,
+  Pencil,
+  Eye,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { StudentDetailModal } from '../components/common/StudentDetailModal';
 import { useAuth } from '../services/authService';
 import {
   buildStudentPerformance,
@@ -32,12 +35,15 @@ import {
   selectStudentsForCoordinatorOrAdmin,
   sendLinkReminders,
   submissionLink,
+  updateStudent,
   subscribeToCoordinators,
   subscribeToStudents,
   subscribeToSubmissions,
 } from '../utils/globalState';
 import { downloadCsvTemplate, parseCsvFile } from '../utils/csv';
 import { exportToExcel } from '../utils/exportUtils';
+import { RISK_META, riskBand, riskLabel } from '../utils/analytics';
+import { hasPendingReminderSubmission, pendingReminderCount } from '../utils/studentUtils';
 import type {
   Profile,
   StudentRecord,
@@ -104,8 +110,24 @@ export const StudentsPage: React.FC = () => {
   });
   const [addError, setAddError] = useState('');
   const [addSaving, setAddSaving] = useState(false);
+  const [editTarget, setEditTarget] = useState<StudentWithCoordinator | null>(null);
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    cohort: '',
+    coordinator_id: '',
+  });
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkEmailing, setBulkEmailing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [detailsStudent, setDetailsStudent] = useState<StudentWithCoordinator | null>(null);
+  const [detailsCoordinatorId, setDetailsCoordinatorId] = useState('');
+  const [reassigning, setReassigning] = useState(false);
+  const PAGE_SIZE = 12;
 
   const [importOpen, setImportOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewRow[]>([]);
@@ -117,6 +139,7 @@ export const StudentsPage: React.FC = () => {
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(() => subscribeToSubmissions(setSubmissions), []);
   useEffect(() => subscribeToCoordinators(setCoordinators), []);
+  useEffect(() => setPage(1), [searchQuery, cohortFilter, coordinatorFilter]);
 
   useEffect(
     () => () => {
@@ -157,6 +180,20 @@ export const StudentsPage: React.FC = () => {
     return filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [students, coordinators, profile, searchQuery, cohortFilter, coordinatorFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(displayedStudents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedStudents = useMemo(
+    () => displayedStudents.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [displayedStudents, safePage],
+  );
+  const paginatedPerformance = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof buildStudentPerformance>>();
+    paginatedStudents.forEach((student) => {
+      map.set(student.id, buildStudentPerformance(student.id, submissions));
+    });
+    return map;
+  }, [paginatedStudents, submissions]);
+
   const cohorts = useMemo(() => {
     const set = new Set<string>();
     students.forEach((s) => {
@@ -186,6 +223,39 @@ export const StudentsPage: React.FC = () => {
   const selectedPerformance = selectedStudent
     ? buildStudentPerformance(selectedStudent.id, submissions)
     : null;
+  const detailsPerformance = detailsStudent
+    ? buildStudentPerformance(detailsStudent.id, submissions)
+    : null;
+  const detailsSubmissions = useMemo(
+    () => (detailsStudent ? submissions.filter((s) => s.student_id === detailsStudent.id) : []),
+    [detailsStudent, submissions],
+  );
+  const detailsCoordinatorName = useMemo(() => {
+    if (!detailsStudent?.coordinator_id) return '';
+    const coordinator =
+      detailsStudent.coordinator ??
+      coordinators.find((c) => c.id === detailsStudent.coordinator_id);
+    return coordinator ? `${coordinator.first_name} ${coordinator.last_name}`.trim() : '';
+  }, [detailsStudent, coordinators]);
+
+  const openDetails = (student: StudentWithCoordinator) => {
+    setDetailsStudent(student);
+    setDetailsCoordinatorId(student.coordinator_id ?? '');
+  };
+
+  const handleReassign = async () => {
+    if (!detailsStudent) return;
+    setReassigning(true);
+    const result = await updateStudent(detailsStudent.id, {
+      coordinator_id: detailsCoordinatorId || null,
+    });
+    setReassigning(false);
+    if (result.error) notify(`Could not reassign student: ${result.error}`);
+    else {
+      notify('Student reassigned.');
+      setDetailsStudent(null);
+    }
+  };
 
   const selectedCoordinatorFullName = selectedStudent?.coordinator
     ? `${selectedStudent.coordinator.first_name} ${selectedStudent.coordinator.last_name}`.trim()
@@ -289,6 +359,22 @@ export const StudentsPage: React.FC = () => {
     );
   };
 
+  const handleBulkEmail = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkEmailing(true);
+    const result = await sendLinkReminders(ids);
+    setBulkEmailing(false);
+    if (result.error && result.sent === 0) {
+      notify(`Could not send link emails: ${result.error}`);
+      return;
+    }
+    notify(
+      `Link emails sent: ${result.sent}${result.failed ? `, failed: ${result.failed}` : ''}.`,
+    );
+    setSelectedIds(new Set());
+  };
+
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddError('');
@@ -316,6 +402,47 @@ export const StudentsPage: React.FC = () => {
     setAddOpen(false);
     setAddForm({ first_name: '', last_name: '', email: '', cohort: '', coordinator_id: '' });
     notify('Student added.');
+  };
+
+  const openEdit = (student: StudentWithCoordinator) => {
+    setEditTarget(student);
+    setEditForm({
+      first_name: student.first_name,
+      last_name: student.last_name,
+      email: student.email,
+      cohort: student.cohort ?? '',
+      coordinator_id: student.coordinator_id ?? '',
+    });
+    setEditError('');
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditError('');
+    if (!editForm.first_name.trim() || !editForm.last_name.trim() || !editForm.email.trim()) {
+      setEditError('First name, last name and email are required.');
+      return;
+    }
+    if (!EMAIL_RE.test(editForm.email.trim())) {
+      setEditError('Please enter a valid email address.');
+      return;
+    }
+    setEditSaving(true);
+    const result = await updateStudent(editTarget.id, {
+      first_name: editForm.first_name,
+      last_name: editForm.last_name,
+      email: editForm.email.trim().toLowerCase(),
+      cohort: editForm.cohort.trim() || null,
+      ...(isOrgAdmin ? { coordinator_id: editForm.coordinator_id || null } : {}),
+    });
+    setEditSaving(false);
+    if (result.error) {
+      setEditError(result.error);
+      return;
+    }
+    setEditTarget(null);
+    notify('Student updated.');
   };
 
   const resetImport = () => {
@@ -452,7 +579,7 @@ export const StudentsPage: React.FC = () => {
       {/* Add Student Modal */}
       {addOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-blue-600 rounded-full" />
@@ -554,6 +681,131 @@ export const StudentsPage: React.FC = () => {
                 >
                   {addSaving && <Loader2 size={16} className="animate-spin" />}
                   Add Student
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Student Modal */}
+      {editTarget && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-blue-600 rounded-full" />
+                <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                  Edit Student
+                </h3>
+              </div>
+              <button
+                onClick={() => setEditTarget(null)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+              {editError && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-2.5 rounded-xl">
+                  {editError}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.first_name}
+                    onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.last_name}
+                    onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                    Cohort
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.cohort}
+                    onChange={(e) => setEditForm({ ...editForm, cohort: e.target.value })}
+                    placeholder="e.g. 2026 Intake"
+                    className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+                {isOrgAdmin ? (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                      Coordinator
+                    </label>
+                    <select
+                      value={editForm.coordinator_id}
+                      onChange={(e) => setEditForm({ ...editForm, coordinator_id: e.target.value })}
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none"
+                    >
+                      <option value="">Unassigned</option>
+                      {activeCoordinators.map((coordinator) => (
+                        <option key={coordinator.id} value={coordinator.id}>
+                          {coordinator.first_name} {coordinator.last_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
+                      Coordinator
+                    </label>
+                    <div className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm text-gray-600">
+                      {editTarget.coordinator
+                        ? `${editTarget.coordinator.first_name} ${editTarget.coordinator.last_name}`.trim()
+                        : 'Unassigned'}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60 flex items-center gap-2"
+                >
+                  {editSaving && <Loader2 size={16} className="animate-spin" />}
+                  Save Changes
                 </button>
               </div>
             </form>
@@ -780,6 +1032,34 @@ export const StudentsPage: React.FC = () => {
         </div>
       </div>
 
+      {detailsStudent && detailsPerformance && (
+        <StudentDetailModal
+          student={detailsStudent}
+          performance={detailsPerformance}
+          submissions={detailsSubmissions}
+          coordinatorName={detailsCoordinatorName}
+          onClose={() => setDetailsStudent(null)}
+        >
+          {isOrgAdmin && (
+            <div className="rounded-xl border border-gray-100 p-4 space-y-3">
+              <p className="text-[10px] font-black uppercase text-gray-400">Reassign coordinator</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={detailsCoordinatorId} onChange={(e) => setDetailsCoordinatorId(e.target.value)} className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm flex-1 min-w-[220px]">
+                  <option value="">Unassigned</option>
+                  {activeCoordinators.map((c) => <option key={c.id} value={c.id}>{c.first_name} {c.last_name}</option>)}
+                </select>
+                <button onClick={() => void handleReassign()} disabled={reassigning} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">{reassigning ? 'Saving…' : 'Reassign'}</button>
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button onClick={() => { openEdit(detailsStudent); setDetailsStudent(null); }} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-50">Edit</button>
+            <button onClick={() => void handleCopyLink(detailsStudent)} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-50">Copy link</button>
+            <button onClick={() => void handleResend(detailsStudent)} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700">Resend link</button>
+          </div>
+        </StudentDetailModal>
+      )}
+
       {markViewOpen && selectedStudent && selectedPerformance && (
         <StudentMarkView
           student={selectedStudent}
@@ -858,87 +1138,106 @@ export const StudentsPage: React.FC = () => {
           </div>
         ) : (
           <>
-          {isOrgAdmin && selectedIds.size > 0 && (
-            <div className="px-6 py-3 bg-red-50 border-b border-red-100 flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-red-700">
+          {selectedIds.size > 0 && (
+            <div className="px-6 py-3 bg-blue-50 border-b border-blue-100 flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-blue-700">
                 {selectedIds.size} student{selectedIds.size === 1 ? '' : 's'} selected
               </span>
               <div className="flex items-center gap-2">
+                <button
+                  onClick={() => void handleBulkEmail()}
+                  disabled={bulkEmailing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {bulkEmailing && <Loader2 size={14} className="animate-spin" />}
+                  <Send size={14} /> Email Links
+                </button>
                 <button
                   onClick={() => setSelectedIds(new Set())}
                   className="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100"
                 >
                   Clear
                 </button>
-                <button
-                  onClick={() => void handleBulkDelete()}
-                  disabled={bulkDeleting}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
-                >
-                  {bulkDeleting && <Loader2 size={14} className="animate-spin" />}
-                  <Trash2 size={14} /> Delete Selected
-                </button>
+                {isOrgAdmin && (
+                  <button
+                    onClick={() => void handleBulkDelete()}
+                    disabled={bulkDeleting}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {bulkDeleting && <Loader2 size={14} className="animate-spin" />}
+                    <Trash2 size={14} /> Delete Selected
+                  </button>
+                )}
               </div>
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[1180px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
-                  {isOrgAdmin && (
-                    <th className="px-4 py-3 w-10">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={toggleSelectAll}
-                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                      />
-                    </th>
-                  )}
+                  <th className="px-4 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </th>
                   <th className="px-6 py-3">Student</th>
-                  <th className="px-6 py-3">Email</th>
                   {isOrgAdmin && <th className="px-6 py-3">Coordinator</th>}
-                  <th className="px-6 py-3">Last Submission</th>
+                  <th className="px-6 py-3">Cohort</th>
+                  <th className="px-6 py-3">Subs</th>
+                  <th className="px-6 py-3">Avg</th>
+                  <th className="px-6 py-3">Wellness</th>
+                  <th className="px-6 py-3">Risk</th>
+                  <th className="px-6 py-3">Last submission</th>
                   <th className="px-6 py-3">Status</th>
                   <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {displayedStudents.map((student) => {
+                {paginatedStudents.map((student) => {
                   const latest = latestByStudent.get(student.id);
+                  const performance = paginatedPerformance.get(student.id);
                   const name = fullName(student);
                   const coordinator = student.coordinator;
+                  const risk = performance ? riskBand(performance.averageMark) : 'NO_DATA';
+                  const reminderCount = pendingReminderCount(student);
+                  const reminderPending = hasPendingReminderSubmission(student, latest?.submitted_at);
+                  const status = reminderPending
+                    ? reminderCount > 1
+                      ? 'Missing'
+                      : 'Reminder sent'
+                    : latest
+                      ? 'Submitted'
+                      : 'Pending';
                   return (
                     <tr
                       key={student.id}
-                      className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
+                      onClick={() => openDetails(student)}
+                      className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
                     >
-                      {isOrgAdmin && (
-                        <td className="px-4 py-4">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(student.id)}
-                            onChange={() => toggleSelect(student.id)}
-                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                          />
-                        </td>
-                      )}
+                      <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(student.id)}
+                          onChange={() => toggleSelect(student.id)}
+                          className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                        />
+                      </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-[220px]">
                           <img
                             src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
                             alt={name}
-                            className="h-9 w-9 rounded-lg object-cover border border-gray-100"
+                            className="h-9 w-9 rounded-lg object-cover border border-gray-100 shrink-0"
                           />
-                          <div className="leading-tight">
-                            <p className="text-sm font-bold text-gray-900">{name}</p>
-                            <p className="text-xs text-gray-400">
-                              {student.cohort || 'No cohort'}
-                            </p>
+                          <div className="leading-tight min-w-0">
+                            <p className="text-sm font-bold text-gray-900 truncate">{name}</p>
+                            <p className="text-xs text-gray-400 truncate">{student.email}</p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">{student.email}</td>
                       {isOrgAdmin && (
                         <td className="px-6 py-4 text-sm">
                           {coordinator ? (
@@ -952,11 +1251,37 @@ export const StudentsPage: React.FC = () => {
                           )}
                         </td>
                       )}
-                      <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">
+                      <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{student.cohort || '—'}</td>
+                      <td className="px-6 py-4 text-sm font-bold text-gray-900">{performance?.totalSubmissions ?? 0}</td>
+                      <td className="px-6 py-4">
+                        <span className="text-sm font-black text-gray-900">
+                          {performance?.averageMark !== null && performance?.averageMark !== undefined ? `${performance.averageMark.toFixed(1)}%` : '—'}
+                        </span>
+                        {performance?.averageMark !== null && performance?.averageMark !== undefined && (
+                          <span className="block text-[10px] font-bold text-gray-400 uppercase">{riskLabel(performance.averageMark)}</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-nowrap">
+                        {performance?.latestWellnessRating !== null && performance?.latestWellnessRating !== undefined ? `${performance.latestWellnessRating}/5` : '—'}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${RISK_META[risk].badge}`}>
+                          {RISK_META[risk].label}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
                         {latest ? formatDate(latest.submitted_at) : '—'}
                       </td>
                       <td className="px-6 py-4">
-                        {latest ? (
+                        {status === 'Missing' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 text-[10px] font-black uppercase tracking-wide">
+                            <AlertTriangle size={12} /> Missing
+                          </span>
+                        ) : status === 'Reminder sent' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wide">
+                            <Send size={12} /> Reminder sent
+                          </span>
+                        ) : status === 'Submitted' ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-[10px] font-black uppercase tracking-wide">
                             <CheckCircle2 size={12} /> Submitted
                           </span>
@@ -966,8 +1291,15 @@ export const StudentsPage: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => openDetails(student)}
+                            title="Student profile"
+                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                          >
+                            <Eye size={16} />
+                          </button>
                           <button
                             onClick={() => void openMarkView(student)}
                             title="View marks"
@@ -994,6 +1326,13 @@ export const StudentsPage: React.FC = () => {
                               <Send size={16} />
                             )}
                           </button>
+                          <button
+                            onClick={() => openEdit(student)}
+                            title="Edit student"
+                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                          >
+                            <Pencil size={16} />
+                          </button>
                           {isOrgAdmin && (
                             <button
                               onClick={() => void handleDelete(student)}
@@ -1011,6 +1350,29 @@ export const StudentsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          {totalPages > 1 && (
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-3">
+              <p className="text-xs font-semibold text-gray-500">
+                Page {safePage} of {totalPages} · {displayedStudents.length} students
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
           </>
         )}
       </div>

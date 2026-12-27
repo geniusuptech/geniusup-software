@@ -37,6 +37,7 @@ import {
   type RiskBand,
 } from '../utils/analytics';
 import { exportToExcel } from '../utils/exportUtils';
+import { pendingReminderCount } from '../utils/studentUtils';
 import type {
   OrgMatrixRow,
   Profile,
@@ -117,6 +118,10 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
   const pendingStudents = useMemo(
     () => students.filter((s) => !submittedStudentIds.has(s.id)).length,
     [students, submittedStudentIds],
+  );
+  const missingSubmissions = useMemo(
+    () => students.filter((s) => pendingReminderCount(s) > 1).length,
+    [students],
   );
 
   const orgNameById = useMemo(() => {
@@ -260,7 +265,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
         </>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard label="Total Students" value={students.length} icon={Users} color="blue" onClick={() => onNavigate('students')} />
             <StatCard
               label="Avg Score"
@@ -274,6 +279,13 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               value={counts.AT_RISK + counts.CRITICAL}
               icon={AlertTriangle}
               color="orange"
+              onClick={() => onNavigate('reports')}
+            />
+            <StatCard
+              label="Missing Subs"
+              value={missingSubmissions}
+              icon={AlertTriangle}
+              color="red"
               onClick={() => onNavigate('reports')}
             />
             <StatCard
@@ -319,7 +331,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                 })}
               </div>
               <p className="text-[11px] text-gray-400 mt-4">
-                Based on average mark: Safe ≥70 · At Risk 50–69 · Critical &lt;50
+                Based on average mark: Safe ≥50 · At Risk 40–49 · Critical &lt;40
               </p>
             </div>
 
@@ -352,13 +364,15 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {cohorts.slice(0, 6).map((c) => (
-                      <span
+                      <button
                         key={c.cohort}
-                        className="px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 text-xs font-bold text-gray-700"
+                        onClick={() => setCohortFilter(c.cohort)}
+                        className="px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 text-xs font-bold text-gray-700 hover:border-blue-300 hover:text-blue-700 transition-colors"
+                        title="Filter students by this cohort"
                       >
                         {c.cohort} · {c.students} students
                         {c.avgScore !== null ? ` · ${c.avgScore.toFixed(0)}%` : ''}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -434,7 +448,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left">
+                <table className="w-full min-w-[820px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
                   <thead>
                     <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
                       <th className="px-6 py-3">Student</th>
@@ -452,7 +466,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                       return (
                         <tr
                           key={row.student.id}
-                          className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
+                          onClick={() => onNavigate('students')}
+                          className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
                         >
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3">
@@ -526,7 +541,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[980px] text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
                   <th className="px-6 py-3">Student</th>
@@ -544,7 +559,11 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                     ? `${student.first_name} ${student.last_name}`.trim()
                     : 'Student';
                   return (
-                    <tr key={submission.id} className="border-b border-gray-50 last:border-0">
+                    <tr
+                      key={submission.id}
+                      onClick={() => onNavigate('reports')}
+                      className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <img
@@ -569,8 +588,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                       <td className="px-6 py-4 text-sm font-medium text-gray-700">
                         {submissionSummary(submission.marks_json)}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500 max-w-[220px] truncate">
-                        {submission.notes || '—'}
+                      <td className="px-6 py-4 text-sm text-gray-500 max-w-[320px]" title={submission.notes ?? ''}>
+                        <span className="line-clamp-2">{submission.notes || '—'}</span>
                       </td>
                       <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
                         {formatWhen(submission.submitted_at)}

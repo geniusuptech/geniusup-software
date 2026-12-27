@@ -18,9 +18,20 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SubmitPage } from './pages/SubmitPage';
 import type { UserRole } from './types';
 
-const LoadingSpinner = () => (
+const SplashScreen: React.FC<{ logoUrl?: string | null; name?: string | null }> = ({
+  logoUrl,
+  name,
+}) => (
   <div className="flex items-center justify-center min-h-screen bg-[#F9FAFB]">
     <div className="flex flex-col items-center space-y-4">
+      <img
+        src={logoUrl || '/logo.png'}
+        alt={name || 'GeniusUp'}
+        className="h-14 w-auto max-w-[220px] object-contain"
+      />
+      {name && logoUrl && (
+        <p className="text-sm font-bold text-gray-500">{name}</p>
+      )}
       <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       <p className="text-gray-600 font-medium">Loading...</p>
     </div>
@@ -45,8 +56,9 @@ function getPublicSubmitToken(): string | null {
 }
 
 const AuthenticatedApp: React.FC = () => {
-  const { loading, profile, signOut } = useAuth();
+  const { loading, profile, organization, signOut } = useAuth();
   const [activePage, setActivePage] = useState<PageID>('dashboard');
+  const [appReady, setAppReady] = useState(false);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -66,9 +78,24 @@ const AuthenticatedApp: React.FC = () => {
     setActivePage('dashboard');
   }, [profileId]);
 
-  if (loading) return <LoadingSpinner />;
+  useEffect(() => {
+    setAppReady(false);
+    const timer = window.setTimeout(() => setAppReady(true), 1600);
+    return () => window.clearTimeout(timer);
+  }, [profileId]);
+
+  if (loading) return <SplashScreen />;
   if (!profile) return <LoginPage />;
   if (profile.must_change_password) return <ChangePasswordPage />;
+  if (!appReady) {
+    const isOrgUser = profile.role === 'ORG_ADMIN' || profile.role === 'COORDINATOR';
+    return (
+      <SplashScreen
+        logoUrl={isOrgUser ? organization?.logo_url : null}
+        name={isOrgUser ? organization?.name : null}
+      />
+    );
+  }
 
   const allowed = ALLOWED_PAGES[profile.role] ?? [];
   const page: PageID = allowed.includes(activePage) ? activePage : 'dashboard';
@@ -83,9 +110,9 @@ const AuthenticatedApp: React.FC = () => {
       />
 
       <div className="flex-1 ml-64 flex flex-col min-h-screen">
-        <Header />
+        <Header onNavigate={setActivePage} />
 
-        <main className="flex-1 overflow-y-auto animate-slide-up">
+        <main className="flex-1 overflow-y-auto">
           {page === 'dashboard' && <DashboardPage onNavigate={setActivePage} />}
           {page === 'organizations' && profile.role === 'SUPER_ADMIN' && <OrganizationsPage />}
           {page === 'students' && profile.role !== 'SUPER_ADMIN' && <StudentsPage />}

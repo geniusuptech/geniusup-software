@@ -9,7 +9,11 @@ interface ReminderStudent {
   email: string;
   submission_token: string;
   last_reminder_sent_at: string | null;
-  organizations: { name: string; is_active: boolean } | { name: string; is_active: boolean }[] | null;
+  pending_reminder_count: number;
+  organizations:
+    | { name: string; logo_url: string | null; is_active: boolean }
+    | { name: string; logo_url: string | null; is_active: boolean }[]
+    | null;
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -23,20 +27,117 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function sanitizeFromName(value: string): string {
+  return value
+    .replace(/[<>"',;\r\n]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+function extractFromAddress(configured: string): string {
+  const match = configured.match(/<([^>]+)>/);
+  return (match?.[1] ?? configured).trim();
+}
+
+function buildFromAddress(orgName: string): string {
+  const configured = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusUp <onboarding@resend.dev>';
+  const address = extractFromAddress(configured);
+  if (address.toLowerCase() === 'onboarding@resend.dev') return configured;
+  const displayName = sanitizeFromName(orgName) || 'GeniusUp';
+  return `${displayName} via GeniusUp <${address}>`;
+}
+
+function renderReminderEmail(params: {
+  studentName: string;
+  orgName: string;
+  orgLogoUrl: string | null;
+  origin: string;
+  link: string;
+}): { subject: string; html: string; text: string } {
+  const { studentName, orgName, orgLogoUrl, origin, link } = params;
+  const safeName = escapeHtml(studentName);
+  const firstName = escapeHtml(studentName.trim().split(/\s+/)[0] || studentName);
+  const safeOrg = escapeHtml(orgName);
+  const safeLink = escapeHtml(link);
+  const logoUrl = escapeHtml(orgLogoUrl || `${origin}/logo.png`);
+  const geniusUpLogoUrl = escapeHtml(`${origin}/logo.png`);
+  const subject = `${orgName} — please submit your update`;
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:32px 12px;background:#F3F6FB;font-family:Inter,Arial,sans-serif;color:#0F172A;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;">
+      <tr>
+        <td style="background:#ffffff;border:1px solid #E6ECF5;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px rgba(15,23,42,0.10);">
+          <div style="background:linear-gradient(135deg,#1E71B8 0%,#155c95 100%);padding:28px 32px;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+              <tr>
+                <td width="72" valign="middle">
+                  <img src="${logoUrl}" alt="${safeOrg}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:contain;background:#ffffff;border-radius:16px;padding:8px;" />
+                </td>
+                <td valign="middle" style="padding-left:16px;color:#ffffff;">
+                  <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;opacity:0.82;font-weight:700;">Student Wellness Update</div>
+                  <div style="font-size:22px;line-height:1.15;font-weight:800;">${safeOrg}</div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div style="padding:34px 32px 30px;">
+            <h1 style="margin:0 0 14px;font-size:28px;line-height:1.2;color:#0F172A;">Hi ${firstName},</h1>
+            <p style="margin:0 0 18px;font-size:16px;line-height:1.7;color:#334155;">
+              ${safeOrg} has invited you to submit your latest marks and wellness update. It only takes a minute and no password or login is needed.
+            </p>
+
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
+              <tr>
+                <td style="border-radius:999px;background:#1E71B8;">
+                  <a href="${safeLink}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Submit your update</a>
+                </td>
+              </tr>
+            </table>
+
+            <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#64748B;">Button not working? Copy this private link into your browser:</p>
+            <div style="margin:0 0 22px;padding:13px 15px;background:#F8FAFC;border:1px solid #E6ECF5;border-radius:14px;word-break:break-all;font-size:12px;line-height:1.6;color:#475569;">${safeLink}</div>
+
+            <p style="margin:0;font-size:13px;line-height:1.7;color:#94A3B8;">Please do not forward this link — it is private to ${safeName}.</p>
+          </div>
+
+          <div style="padding:20px 32px;border-top:1px solid #EEF2F7;background:#FBFCFE;">
+            <table role="presentation" cellspacing="0" cellpadding="0">
+              <tr>
+                <td valign="middle" style="padding-right:10px;">
+                  <img src="${geniusUpLogoUrl}" alt="GeniusUp" width="22" height="22" style="display:block;width:22px;height:22px;object-fit:contain;" />
+                </td>
+                <td valign="middle" style="font-size:12px;color:#64748B;">Powered by <strong style="color:#1E71B8;">GeniusUp</strong></td>
+              </tr>
+            </table>
+          </div>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  const text = `Hi ${studentName},\n\n${orgName} has invited you to submit your latest marks and wellness update.\n\nSubmit your update: ${link}\n\nNo password or login is needed. Please do not forward this private link.\n\nPowered by GeniusUp`;
+
+  return { subject, html, text };
+}
+
 async function sendReminderEmail(params: {
   to: string;
   studentName: string;
   orgName: string;
+  orgLogoUrl: string | null;
+  origin: string;
   link: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) return { ok: false, error: 'RESEND_API_KEY is not configured' };
 
-  const from = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusUp <onboarding@resend.dev>';
-  const { to, studentName, orgName, link } = params;
-  const safeName = escapeHtml(studentName);
-  const safeOrg = escapeHtml(orgName);
-  const safeLink = escapeHtml(link);
+  const from = buildFromAddress(params.orgName);
+  const { subject, html, text } = renderReminderEmail(params);
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -46,27 +147,16 @@ async function sendReminderEmail(params: {
     },
     body: JSON.stringify({
       from,
-      to: [to],
-      subject: `${orgName} — please submit your update`,
-      html: `
-        <div style="font-family:Inter,Arial,sans-serif;color:#111827;line-height:1.6">
-          <h2 style="color:#1E71B8;margin:0 0 12px">Hi ${safeName},</h2>
-          <p>${safeOrg} is inviting you to submit your latest marks and wellness update.</p>
-          <p>
-            <a href="${safeLink}" style="display:inline-block;background:#1E71B8;color:#fff;padding:10px 18px;border-radius:9999px;text-decoration:none;font-weight:600">
-              Submit your update
-            </a>
-          </p>
-          <p style="font-size:13px;color:#6B7280">Or copy this link into your browser:<br />${safeLink}</p>
-          <p style="font-size:13px;color:#6B7280">No password or login is needed.</p>
-        </div>
-      `,
+      to: [params.to],
+      subject,
+      html,
+      text,
     }),
   });
 
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    return { ok: false, error: `Email provider error (${res.status}): ${text.slice(0, 200)}` };
+    const body = await res.text().catch(() => '');
+    return { ok: false, error: `Email provider error (${res.status}): ${body.slice(0, 300)}` };
   }
   return { ok: true };
 }
@@ -102,7 +192,7 @@ Deno.serve(async (req: Request) => {
     let query = admin
       .from('students')
       .select(
-        'id, organization_id, first_name, last_name, email, submission_token, last_reminder_sent_at, organizations(name, is_active)',
+        'id, organization_id, first_name, last_name, email, submission_token, last_reminder_sent_at, pending_reminder_count, organizations(name, logo_url, is_active)',
       );
 
     if (studentIds.length > 0) {
@@ -171,6 +261,8 @@ Deno.serve(async (req: Request) => {
         to: student.email,
         studentName: `${student.first_name} ${student.last_name}`.trim(),
         orgName: org?.name ?? 'GeniusUp',
+        orgLogoUrl: org?.logo_url ?? null,
+        origin,
         link,
       });
 
@@ -184,11 +276,15 @@ Deno.serve(async (req: Request) => {
       }
 
       sent++;
+      const sentAt = new Date().toISOString();
       const { error: updateError } = await admin
         .from('students')
-        .update({ last_reminder_sent_at: new Date().toISOString() })
+        .update({
+          last_reminder_sent_at: sentAt,
+          pending_reminder_count: (student.pending_reminder_count ?? 0) + 1,
+        })
         .eq('id', student.id);
-      if (updateError) console.error('Failed to update last_reminder_sent_at:', updateError.message);
+      if (updateError) console.error('Failed to update reminder tracking:', updateError.message);
     }
 
     return json({

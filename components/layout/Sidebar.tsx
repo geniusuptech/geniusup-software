@@ -9,10 +9,11 @@ import {
   BarChart3,
   Receipt,
 } from 'lucide-react';
-import type { UserRole } from '../../types';
+import type { StaffMessage, UserRole } from '../../types';
 import { useAuth } from '../../services/authService';
+import { getGlobalStaffMessages, subscribeToStaffMessages } from '../../utils/globalState';
 
-export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'billing' | 'settings';
+export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'billing' | 'settings' | 'messages';
 
 interface NavItem {
   label: string;
@@ -57,6 +58,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const navItems = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.COORDINATOR;
   const { organization, profile } = useAuth();
+  const [staffMessages, setStaffMessages] = React.useState<StaffMessage[]>(getGlobalStaffMessages());
+
+  React.useEffect(() => subscribeToStaffMessages(setStaffMessages), []);
+  const unreadMessages = React.useMemo(
+    () => staffMessages.filter((m) => m.recipient_id === profile?.id && !m.read_at && !m.deleted_at).length,
+    [profile?.id, staffMessages],
+  );
 
   return (
     <div className="w-64 h-screen fixed left-0 top-0 flex flex-col z-10 bg-gradient-to-b from-[#0b2f57] via-[#12507f] to-[#1E71B8] text-white overflow-hidden">
@@ -129,7 +137,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className={isActive ? 'text-[#12507f]' : 'text-white/50'}
               />
               <span>{item.label}</span>
-              {isActive && (
+              {item.id === 'messages' && unreadMessages > 0 && (
+                <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center">
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
+              {isActive && item.id !== 'messages' && (
                 <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#1E71B8]" />
               )}
             </button>
