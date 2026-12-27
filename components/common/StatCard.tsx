@@ -8,6 +8,7 @@ interface StatCardProps {
   color: 'blue' | 'green' | 'purple' | 'orange' | 'red';
   animate?: boolean;
   onClick?: () => void;
+  hint?: string;
 }
 
 const COLOR_STYLES: Record<
@@ -41,13 +42,14 @@ const COLOR_STYLES: Record<
   },
 };
 
-export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, color, animate, onClick }) => {
+export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, color, animate, onClick, hint }) => {
   const styles = COLOR_STYLES[color];
   const Comp = onClick ? 'button' : 'div';
 
   return (
     <Comp
       onClick={onClick}
+      title={hint}
       className={`group bg-gradient-to-b from-white to-slate-50/60 p-5 rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 hover:border-gray-200 transition-all duration-200 animate-slide-up text-left w-full ${styles.glow} ${onClick ? 'cursor-pointer' : ''} ${animate ? 'animate-pulse' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -58,6 +60,9 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon: Icon, co
           <h3 className="text-2xl font-black text-gray-900 tracking-tight leading-none">
             {value}
           </h3>
+          {hint && (
+            <p className="text-[10px] font-semibold text-gray-400 mt-1.5 leading-snug">{hint}</p>
+          )}
         </div>
         <div
           className={`p-2.5 rounded-xl shadow-md ${styles.chip} ${styles.icon} shrink-0 group-hover:scale-105 transition-transform`}

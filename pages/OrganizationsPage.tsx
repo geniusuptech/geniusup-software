@@ -470,7 +470,7 @@ export const OrganizationsPage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="border border-gray-100 rounded-xl overflow-x-auto">
+                  <div className="border border-gray-100 rounded-xl overflow-hidden">
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
@@ -609,7 +609,7 @@ export const OrganizationsPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="border border-gray-100 rounded-xl overflow-x-auto">
+                      <div className="border border-gray-100 rounded-xl overflow-hidden">
                         <table className="w-full text-left text-sm">
                           <thead>
                             <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
@@ -864,7 +864,7 @@ export const OrganizationsPage: React.FC = () => {
       {/* Edit Organization Modal */}
       {editOrg && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-blue-600 rounded-full" />
@@ -993,10 +993,10 @@ export const OrganizationsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Organizations" value={stats.total} icon={Building2} color="blue" />
-        <StatCard label="Active" value={stats.active} icon={CheckCircle2} color="green" />
-        <StatCard label="Students" value={stats.students} icon={Users} color="purple" />
-        <StatCard label="Coordinators" value={stats.coordinators} icon={GraduationCap} color="orange" />
+        <StatCard label="Organizations" value={stats.total} icon={Building2} color="blue" hint="All organizations on the platform." />
+        <StatCard label="Active" value={stats.active} icon={CheckCircle2} color="green" hint="Organizations currently enabled." />
+        <StatCard label="Students" value={stats.students} icon={Users} color="purple" hint="Total students across organizations." />
+        <StatCard label="Coordinators" value={stats.coordinators} icon={GraduationCap} color="orange" hint="Total coordinator accounts across organizations." />
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -1005,7 +1005,7 @@ export const OrganizationsPage: React.FC = () => {
             No organizations yet. Import a CSV to onboard your first organization.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-hidden">
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">

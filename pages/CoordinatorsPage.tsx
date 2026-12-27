@@ -12,20 +12,27 @@ import {
   Users,
   Pencil,
   Trash2,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { StudentDetailModal } from '../components/common/StudentDetailModal';
 import { useAuth } from '../services/authService';
 import { supabase } from '../services/supabase';
 import {
+  buildStudentPerformance,
   getGlobalCoordinators,
   getGlobalStudents,
+  getGlobalSubmissions,
   refreshCoordinators,
   refreshStudents,
   subscribeToCoordinators,
   subscribeToStudents,
+  subscribeToSubmissions,
 } from '../utils/globalState';
-import type { Profile, StudentWithCoordinator } from '../types';
+import { RISK_META, riskBand, riskLabel } from '../utils/analytics';
+import type { Profile, StudentWithCoordinator, SubmissionWithStudent } from '../types';
 
 interface Credentials {
   email: string;
@@ -53,6 +60,13 @@ async function extractFunctionError(error: unknown, data: unknown): Promise<stri
   return 'Request failed';
 }
 
+function formatDate(iso?: string | null): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function statusBadge(status: Profile['status']) {
   if (status === 'ACTIVE') {
     return (
@@ -73,6 +87,7 @@ export const CoordinatorsPage: React.FC = () => {
 
   const [coordinators, setCoordinators] = useState<Profile[]>(getGlobalCoordinators());
   const [students, setStudents] = useState<StudentWithCoordinator[]>(getGlobalStudents());
+  const [submissions, setSubmissions] = useState<SubmissionWithStudent[]>(getGlobalSubmissions());
   const [alert, setAlert] = useState<string | null>(null);
   const alertTimer = useRef<number | null>(null);
 
@@ -97,9 +112,12 @@ export const CoordinatorsPage: React.FC = () => {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDisabling, setBulkDisabling] = useState(false);
+  const [expandedCoordinatorId, setExpandedCoordinatorId] = useState<string | null>(null);
+  const [detailsStudent, setDetailsStudent] = useState<StudentWithCoordinator | null>(null);
 
   useEffect(() => subscribeToCoordinators(setCoordinators), []);
   useEffect(() => subscribeToStudents(setStudents), []);
+  useEffect(() => subscribeToSubmissions(setSubmissions), []);
   useEffect(
     () => () => {
       if (alertTimer.current) window.clearTimeout(alertTimer.current);
@@ -122,6 +140,42 @@ export const CoordinatorsPage: React.FC = () => {
     });
     return map;
   }, [students]);
+
+  const studentsByCoordinator = useMemo(() => {
+    const map = new Map<string, StudentWithCoordinator[]>();
+    students.forEach((student) => {
+      if (!student.coordinator_id) return;
+      const list = map.get(student.coordinator_id) ?? [];
+      list.push(student);
+      map.set(student.coordinator_id, list);
+    });
+    map.forEach((list) => {
+      list.sort((a, b) => `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`));
+    });
+    return map;
+  }, [students]);
+
+  const performanceByStudent = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof buildStudentPerformance>>();
+    students.forEach((student) => {
+      map.set(student.id, buildStudentPerformance(student.id, submissions));
+    });
+    return map;
+  }, [students, submissions]);
+
+  const detailsPerformance = detailsStudent
+    ? performanceByStudent.get(detailsStudent.id) ?? buildStudentPerformance(detailsStudent.id, submissions)
+    : null;
+  const detailsSubmissions = useMemo(
+    () => (detailsStudent ? submissions.filter((s) => s.student_id === detailsStudent.id) : []),
+    [detailsStudent, submissions],
+  );
+  const detailsCoordinatorName = useMemo(() => {
+    if (!detailsStudent?.coordinator_id) return '';
+    const coordinator =
+      detailsStudent.coordinator ?? coordinators.find((c) => c.id === detailsStudent.coordinator_id);
+    return coordinator ? `${coordinator.first_name} ${coordinator.last_name}`.trim() : '';
+  }, [detailsStudent, coordinators]);
 
   const activeCoordinators = useMemo(
     () => coordinators.filter((c) => c.status === 'ACTIVE'),
@@ -329,7 +383,7 @@ export const CoordinatorsPage: React.FC = () => {
       {/* Add Coordinator Modal */}
       {addOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-blue-600 rounded-full" />
@@ -413,7 +467,7 @@ export const CoordinatorsPage: React.FC = () => {
       {/* Credentials Modal */}
       {credentials && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-green-600 rounded-full" />
@@ -500,7 +554,7 @@ export const CoordinatorsPage: React.FC = () => {
       {/* Disable Modal */}
       {disableTarget && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-red-600 rounded-full" />
@@ -586,7 +640,7 @@ export const CoordinatorsPage: React.FC = () => {
       {/* Edit Coordinator Modal */}
       {editTarget && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-6 bg-blue-600 rounded-full" />
@@ -676,15 +730,16 @@ export const CoordinatorsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Coordinators" value={coordinators.length} icon={GraduationCap} color="blue" />
-        <StatCard label="Active" value={activeCoordinators.length} icon={CheckCircle2} color="green" />
+        <StatCard label="Total Coordinators" value={coordinators.length} icon={GraduationCap} color="blue" hint="All coordinator accounts in this organization." />
+        <StatCard label="Active" value={activeCoordinators.length} icon={CheckCircle2} color="green" hint="Coordinators who can sign in and manage students." />
         <StatCard
           label="Disabled"
           value={coordinators.filter((c) => c.status === 'DISABLED').length}
           icon={UserX}
           color="red"
+          hint="Coordinator accounts currently deactivated."
         />
-        <StatCard label="Students Assigned" value={students.filter((s) => s.coordinator_id).length} icon={Users} color="purple" />
+        <StatCard label="Students Assigned" value={students.filter((s) => s.coordinator_id).length} icon={Users} color="purple" hint="Students linked to a coordinator." />
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -717,7 +772,7 @@ export const CoordinatorsPage: React.FC = () => {
               </div>
             </div>
           )}
-          <div className="overflow-x-auto">
+          <div className="overflow-hidden">
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
@@ -739,9 +794,11 @@ export const CoordinatorsPage: React.FC = () => {
               <tbody>
                 {coordinators.map((coordinator) => {
                   const name = `${coordinator.first_name} ${coordinator.last_name}`.trim();
+                  const coordinatorStudents = studentsByCoordinator.get(coordinator.id) ?? [];
+                  const expanded = expandedCoordinatorId === coordinator.id;
                   return (
+                    <React.Fragment key={coordinator.id}>
                     <tr
-                      key={coordinator.id}
                       className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors"
                     >
                       <td className="px-4 py-4">
@@ -764,7 +821,15 @@ export const CoordinatorsPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">{coordinator.email}</td>
                       <td className="px-6 py-4 text-sm font-bold text-gray-900">
-                        {studentCounts.get(coordinator.id) ?? 0}
+                        <button
+                          onClick={() => setExpandedCoordinatorId(expanded ? null : coordinator.id)}
+                          disabled={coordinatorStudents.length === 0}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:border-blue-300 hover:text-blue-700 disabled:opacity-60 transition-colors"
+                          title={coordinatorStudents.length === 0 ? 'No students assigned' : expanded ? 'Hide students' : 'Show students'}
+                        >
+                          {studentCounts.get(coordinator.id) ?? 0}
+                          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
                       </td>
                       <td className="px-6 py-4">{statusBadge(coordinator.status)}</td>
                       <td className="px-6 py-4">
@@ -816,6 +881,79 @@ export const CoordinatorsPage: React.FC = () => {
                         </div>
                       </td>
                     </tr>
+                    {expanded && (
+                      <tr className="bg-gray-50/60">
+                        <td colSpan={6} className="px-6 py-4">
+                          {coordinatorStudents.length === 0 ? (
+                            <p className="text-sm text-gray-400">No students assigned to this coordinator.</p>
+                          ) : (
+                            <div className="overflow-hidden rounded-xl border border-gray-100 bg-white">
+                              <table className="w-full text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
+                                <thead>
+                                  <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
+                                    <th className="px-4 py-2.5">Student</th>
+                                    <th className="px-4 py-2.5">Cohort</th>
+                                    <th className="px-4 py-2.5">Subs</th>
+                                    <th className="px-4 py-2.5">Avg</th>
+                                    <th className="px-4 py-2.5">Wellness</th>
+                                    <th className="px-4 py-2.5">Risk</th>
+                                    <th className="px-4 py-2.5">Last submission</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {coordinatorStudents.map((student) => {
+                                    const performance = performanceByStudent.get(student.id);
+                                    const risk = performance ? riskBand(performance.averageMark) : 'NO_DATA';
+                                    const studentName = `${student.first_name} ${student.last_name}`.trim();
+                                    return (
+                                      <tr
+                                        key={student.id}
+                                        onClick={() => setDetailsStudent(student)}
+                                        className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
+                                      >
+                                        <td className="px-4 py-3">
+                                          <div className="flex items-center gap-3 min-w-0">
+                                            <img
+                                              src={`https://ui-avatars.com/api/?name=${encodeURIComponent(studentName)}&background=1E71B8&color=fff`}
+                                              alt={studentName}
+                                              className="h-8 w-8 rounded-lg object-cover border border-gray-100 shrink-0"
+                                            />
+                                            <div className="min-w-0">
+                                              <p className="text-xs font-bold text-gray-900 truncate">{studentName}</p>
+                                              <p className="text-[11px] text-gray-500 truncate">{student.email}</p>
+                                            </div>
+                                          </div>
+                                        </td>
+                                        <td className="px-4 py-3 text-xs text-gray-600">{student.cohort || '—'}</td>
+                                        <td className="px-4 py-3 text-xs font-bold text-gray-900">{performance?.totalSubmissions ?? 0}</td>
+                                        <td className="px-4 py-3">
+                                          <span className="text-xs font-black text-gray-900">
+                                            {performance?.averageMark !== null && performance?.averageMark !== undefined ? `${performance.averageMark.toFixed(1)}%` : '—'}
+                                          </span>
+                                          {performance?.averageMark !== null && performance?.averageMark !== undefined && (
+                                            <span className="block text-[10px] font-bold text-gray-400 uppercase">{riskLabel(performance.averageMark)}</span>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-3 text-xs font-bold text-gray-700">
+                                          {performance?.latestWellnessRating !== null && performance?.latestWellnessRating !== undefined ? `${performance.latestWellnessRating}/5` : '—'}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                          <span className={`inline-flex px-2 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${RISK_META[risk].badge}`}>
+                                            {RISK_META[risk].label}
+                                          </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-xs font-semibold text-gray-500">{formatDate(performance?.lastMarkDate)}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -824,6 +962,16 @@ export const CoordinatorsPage: React.FC = () => {
           </>
         )}
       </div>
+
+      {detailsStudent && detailsPerformance && (
+        <StudentDetailModal
+          student={detailsStudent}
+          performance={detailsPerformance}
+          submissions={detailsSubmissions}
+          coordinatorName={detailsCoordinatorName}
+          onClose={() => setDetailsStudent(null)}
+        />
+      )}
     </div>
   );
 };

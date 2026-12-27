@@ -78,6 +78,8 @@ export const ReportsPage: React.FC = () => {
   const [selectedCohort, setSelectedCohort] = useState<string>('ALL');
   const [riskFilter, setRiskFilter] = useState<'ALL' | RiskBand>('ALL');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(() => subscribeToSubmissions(setSubmissions), []);
@@ -93,6 +95,14 @@ export const ReportsPage: React.FC = () => {
         : perfRows.filter((r) => cohortKey(r.student) === selectedCohort);
     return riskFilter === 'ALL' ? cohortRows : cohortRows.filter((r) => r.risk === riskFilter);
   }, [perfRows, selectedCohort, riskFilter]);
+
+  useEffect(() => setPage(1), [selectedCohort, riskFilter]);
+  const totalPages = Math.max(1, Math.ceil(selectedRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(
+    () => selectedRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [selectedRows, safePage],
+  );
 
   const scopedStudentIds = useMemo(
     () => new Set(selectedRows.map((r) => r.student.id)),
@@ -265,14 +275,15 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        <StatCard label="Total Students" value={students.length} icon={Users} color="blue" onClick={clearFilters} />
-        <StatCard label="Submissions" value={submissions.length} icon={FileBarChart} color="orange" onClick={clearFilters} />
-        <StatCard label="Pending" value={overviewPending} icon={Clock} color="purple" onClick={() => { setSelectedCohort('ALL'); setRiskFilter('NO_DATA'); }} />
+        <StatCard label="Total Students" value={students.length} icon={Users} color="blue" hint="Students included in this report scope." onClick={clearFilters} />
+        <StatCard label="Submissions" value={submissions.length} icon={FileBarChart} color="orange" hint="Total student updates submitted." onClick={clearFilters} />
+        <StatCard label="Pending" value={overviewPending} icon={Clock} color="purple" hint="Students with no submission yet." onClick={() => { setSelectedCohort('ALL'); setRiskFilter('NO_DATA'); }} />
         <StatCard
           label="Avg Score"
           value={avg !== null ? `${avg.toFixed(1)}%` : '—'}
           icon={TrendingUp}
           color="green"
+          hint="Average mark across selected students."
           onClick={openBestCohort}
         />
         <StatCard
@@ -280,6 +291,7 @@ export const ReportsPage: React.FC = () => {
           value={success !== null ? `${success.toFixed(0)}%` : '—'}
           icon={CheckCircle2}
           color="purple"
+          hint="Share of scored students at 50% or above."
           onClick={openBestCohort}
         />
         <StatCard
@@ -287,6 +299,7 @@ export const ReportsPage: React.FC = () => {
           value={overviewWellness !== null ? `${overviewWellness.toFixed(1)}/5` : '—'}
           icon={HeartPulse}
           color="blue"
+          hint="Average latest wellness rating."
           onClick={clearFilters}
         />
       </div>
@@ -467,8 +480,8 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-0">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
+          <div className="overflow-hidden">
+            <table className="w-full text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
                   <th className="px-6 py-3">Student</th>
@@ -489,7 +502,7 @@ export const ReportsPage: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  selectedRows.map((row) => {
+                  paginatedRows.map((row) => {
                     const name = `${row.student.first_name} ${row.student.last_name}`.trim();
                     const coordinator = row.student.coordinator_id ? coordinatorNameById.get(row.student.coordinator_id) : null;
                     return (
@@ -499,7 +512,7 @@ export const ReportsPage: React.FC = () => {
                         className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
                       >
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-3 min-w-[220px]">
+                          <div className="flex items-center gap-3 min-w-0">
                             <img
                               src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
                               alt={name}
@@ -512,9 +525,9 @@ export const ReportsPage: React.FC = () => {
                           </div>
                         </td>
                         {profile?.role !== 'COORDINATOR' && (
-                          <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{coordinator ?? '—'}</td>
+                          <td className="px-6 py-4 text-sm text-gray-600 whitespace-normal">{coordinator ?? '—'}</td>
                         )}
-                        <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{cohortKey(row.student)}</td>
+                        <td className="px-6 py-4 text-sm text-gray-600 whitespace-normal">{cohortKey(row.student)}</td>
                         <td className="px-6 py-4 text-sm font-bold text-gray-900">{row.performance.totalSubmissions}</td>
                         <td className="px-6 py-4">
                           <span className="text-sm font-black text-gray-900">
@@ -524,11 +537,11 @@ export const ReportsPage: React.FC = () => {
                             <span className="block text-[10px] font-bold text-gray-400 uppercase">{riskLabel(row.performance.averageMark)}</span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-nowrap">
+                        <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-normal">
                           {row.performance.latestWellnessRating !== null ? `${row.performance.latestWellnessRating}/5` : '—'}
                         </td>
                         <td className="px-6 py-4"><RiskPill band={row.risk} /></td>
-                        <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">{formatDate(row.performance.lastMarkDate)}</td>
+                        <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-normal">{formatDate(row.performance.lastMarkDate)}</td>
                       </tr>
                     );
                   })
@@ -552,7 +565,7 @@ export const ReportsPage: React.FC = () => {
                     <div key={subject.subject}>
                       <div className="flex items-center justify-between gap-3 text-sm mb-1">
                         <span className="font-bold text-gray-800 truncate">{subject.subject}</span>
-                        <span className="text-xs font-black text-gray-500 whitespace-nowrap">
+                        <span className="text-xs font-black text-gray-500 whitespace-normal">
                           {subject.avgMark !== null ? `${subject.avgMark.toFixed(0)}%` : '—'} · {subject.students} students
                         </span>
                       </div>
@@ -569,6 +582,29 @@ export const ReportsPage: React.FC = () => {
             )}
           </div>
         </div>
+        {selectedRows.length > 0 && totalPages > 1 && (
+          <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-gray-500">
+              Page {safePage} of {totalPages} · {selectedRows.length} students
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {selectedStudentRow && (

@@ -104,6 +104,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
   const [search, setSearch] = useState('');
   const [cohortFilter, setCohortFilter] = useState('All Cohorts');
   const [riskFilter, setRiskFilter] = useState<'ALL' | RiskBand>('ALL');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   useEffect(() => subscribeToStudents(setStudents), []);
   useEffect(() => subscribeToSubmissions(setSubmissions), []);
@@ -153,6 +155,14 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       return true;
     });
   }, [perfRows, search, cohortFilter, riskFilter]);
+
+  useEffect(() => setPage(1), [search, cohortFilter, riskFilter]);
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(
+    () => filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredRows, safePage],
+  );
 
   const title =
     role === 'SUPER_ADMIN'
@@ -242,36 +252,40 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       {role === 'SUPER_ADMIN' ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
+            <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" hint="All organizations on the platform." />
             <StatCard
               label="Active Organizations"
               value={organizations.filter((o) => o.is_active).length}
               icon={CheckCircle2}
               color="green"
+              hint="Organizations currently enabled for students and staff."
             />
             <StatCard
               label="Students"
               value={organizations.reduce((acc, o) => acc + o.student_count, 0)}
               icon={Users}
               color="purple"
+              hint="Total student records across all organizations."
             />
             <StatCard
               label="Coordinators"
               value={organizations.reduce((acc, o) => acc + o.coordinator_count, 0)}
               icon={GraduationCap}
               color="orange"
+              hint="Total coordinator accounts across all organizations."
             />
           </div>
         </>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <StatCard label="Total Students" value={students.length} icon={Users} color="blue" onClick={() => onNavigate('students')} />
+            <StatCard label="Total Students" value={students.length} icon={Users} color="blue" hint="Students in your current view." onClick={() => onNavigate('students')} />
             <StatCard
               label="Avg Score"
               value={avg !== null ? `${avg.toFixed(1)}%` : '—'}
               icon={TrendingUp}
               color="green"
+              hint="Average subject mark across submissions."
               onClick={() => onNavigate('reports')}
             />
             <StatCard
@@ -279,6 +293,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               value={counts.AT_RISK + counts.CRITICAL}
               icon={AlertTriangle}
               color="orange"
+              hint="Students scoring below the safe performance band."
               onClick={() => onNavigate('reports')}
             />
             <StatCard
@@ -286,6 +301,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               value={missingSubmissions}
               icon={AlertTriangle}
               color="red"
+              hint="Students with repeated reminders and no new submission."
               onClick={() => onNavigate('reports')}
             />
             <StatCard
@@ -293,6 +309,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
               value={success !== null ? `${success.toFixed(0)}%` : '—'}
               icon={CheckCircle2}
               color="purple"
+              hint="Share of scored students at 50% or above."
               onClick={() => onNavigate('reports')}
             />
           </div>
@@ -447,8 +464,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                   : 'No students match the current filters.'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
+              <div className="overflow-hidden">
+                <table className="w-full text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
                   <thead>
                     <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
                       <th className="px-6 py-3">Student</th>
@@ -460,7 +477,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredRows.map((row) => {
+                    {paginatedRows.map((row) => {
                       const name = `${row.student.first_name} ${row.student.last_name}`.trim();
                       const coord = row.student.coordinator;
                       return (
@@ -505,7 +522,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                           <td className="px-6 py-4">
                             <RiskBadge band={row.risk} />
                           </td>
-                          <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
+                          <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-normal">
                             {formatDate(row.performance.lastMarkDate)}
                           </td>
                         </tr>
@@ -513,6 +530,29 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {filteredRows.length > 0 && totalPages > 1 && (
+              <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold text-gray-500">
+                  Page {safePage} of {totalPages} · {filteredRows.length} students
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -540,8 +580,8 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
             No submissions yet. Shared links will report here in realtime.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left">
+          <div className="overflow-hidden">
+            <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
                   <th className="px-6 py-3">Student</th>
@@ -591,7 +631,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                       <td className="px-6 py-4 text-sm text-gray-500 max-w-[320px]" title={submission.notes ?? ''}>
                         <span className="line-clamp-2">{submission.notes || '—'}</span>
                       </td>
-                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
+                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-normal">
                         {formatWhen(submission.submitted_at)}
                       </td>
                     </tr>

@@ -15,9 +15,9 @@ import {
   Download,
   FileSpreadsheet,
   AlertTriangle,
-  BarChart3,
   Pencil,
   Eye,
+  MoreVertical,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
@@ -50,7 +50,6 @@ import type {
   StudentWithCoordinator,
   SubmissionWithStudent,
 } from '../types';
-import { StudentMarkView } from './StudentMarkView';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -96,8 +95,7 @@ export const StudentsPage: React.FC = () => {
   const [coordinatorFilter, setCoordinatorFilter] = useState('All Coordinators');
   const [alert, setAlert] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<StudentWithCoordinator | null>(null);
-  const [markViewOpen, setMarkViewOpen] = useState(false);
+  const [actionsMenuId, setActionsMenuId] = useState<string | null>(null);
   const alertTimer = useRef<number | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
@@ -210,19 +208,6 @@ export const StudentsPage: React.FC = () => {
   const submittedCount = displayedStudents.filter((s) => latestByStudent.has(s.id)).length;
   const pendingCount = displayedStudents.length - submittedCount;
 
-  const openMarkView = (student: StudentWithCoordinator) => {
-    setSelectedStudent(student);
-    setMarkViewOpen(true);
-  };
-
-  const closeMarkView = () => {
-    setMarkViewOpen(false);
-    setSelectedStudent(null);
-  };
-
-  const selectedPerformance = selectedStudent
-    ? buildStudentPerformance(selectedStudent.id, submissions)
-    : null;
   const detailsPerformance = detailsStudent
     ? buildStudentPerformance(detailsStudent.id, submissions)
     : null;
@@ -256,10 +241,6 @@ export const StudentsPage: React.FC = () => {
       setDetailsStudent(null);
     }
   };
-
-  const selectedCoordinatorFullName = selectedStudent?.coordinator
-    ? `${selectedStudent.coordinator.first_name} ${selectedStudent.coordinator.last_name}`.trim()
-    : null;
 
   const handleCopyLink = async (student: StudentWithCoordinator) => {
     const link = submissionLink(student.submission_token);
@@ -912,7 +893,7 @@ export const StudentsPage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="border border-gray-100 rounded-xl overflow-x-auto">
+                  <div className="border border-gray-100 rounded-xl overflow-hidden">
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
@@ -1060,28 +1041,20 @@ export const StudentsPage: React.FC = () => {
         </StudentDetailModal>
       )}
 
-      {markViewOpen && selectedStudent && selectedPerformance && (
-        <StudentMarkView
-          student={selectedStudent}
-          perf={selectedPerformance}
-          coordinatorFullName={selectedCoordinatorFullName}
-          onClose={closeMarkView}
-        />
-      )}
-
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Students" value={displayedStudents.length} icon={Users} color="blue" />
-        <StatCard label="Submitted" value={submittedCount} icon={CheckCircle2} color="green" />
-        <StatCard label="Pending" value={pendingCount} icon={Clock} color="orange" />
+        <StatCard label="Total Students" value={displayedStudents.length} icon={Users} color="blue" hint="Students matching the current filters." />
+        <StatCard label="Submitted" value={submittedCount} icon={CheckCircle2} color="green" hint="Students with at least one submission." />
+        <StatCard label="Pending" value={pendingCount} icon={Clock} color="orange" hint="Students who have not submitted yet." />
         {isOrgAdmin ? (
           <StatCard
             label="Active Coordinators"
             value={activeCoordinators.length}
             icon={GraduationCap}
             color="purple"
+            hint="Coordinators who can currently manage students."
           />
         ) : (
-          <StatCard label="Updates Received" value={submissions.length} icon={CheckCircle2} color="purple" />
+          <StatCard label="Updates Received" value={submissions.length} icon={CheckCircle2} color="purple" hint="Submission updates across your students." />
         )}
       </div>
 
@@ -1171,8 +1144,8 @@ export const StudentsPage: React.FC = () => {
               </div>
             </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1180px] text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
+          <div className="overflow-hidden">
+            <table className="w-full text-xs text-left [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
                   <th className="px-4 py-3 w-10">
@@ -1226,7 +1199,7 @@ export const StudentsPage: React.FC = () => {
                         />
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-3 min-w-[220px]">
+                        <div className="flex items-center gap-3 min-w-0">
                           <img
                             src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E71B8&color=fff`}
                             alt={name}
@@ -1251,7 +1224,7 @@ export const StudentsPage: React.FC = () => {
                           )}
                         </td>
                       )}
-                      <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{student.cohort || '—'}</td>
+                      <td className="px-6 py-4 text-sm text-gray-600 whitespace-normal">{student.cohort || '—'}</td>
                       <td className="px-6 py-4 text-sm font-bold text-gray-900">{performance?.totalSubmissions ?? 0}</td>
                       <td className="px-6 py-4">
                         <span className="text-sm font-black text-gray-900">
@@ -1261,7 +1234,7 @@ export const StudentsPage: React.FC = () => {
                           <span className="block text-[10px] font-bold text-gray-400 uppercase">{riskLabel(performance.averageMark)}</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-nowrap">
+                      <td className="px-6 py-4 text-sm font-bold text-gray-700 whitespace-normal">
                         {performance?.latestWellnessRating !== null && performance?.latestWellnessRating !== undefined ? `${performance.latestWellnessRating}/5` : '—'}
                       </td>
                       <td className="px-6 py-4">
@@ -1269,7 +1242,7 @@ export const StudentsPage: React.FC = () => {
                           {RISK_META[risk].label}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-nowrap">
+                      <td className="px-6 py-4 text-xs font-semibold text-gray-500 whitespace-normal">
                         {latest ? formatDate(latest.submitted_at) : '—'}
                       </td>
                       <td className="px-6 py-4">
@@ -1291,57 +1264,63 @@ export const StudentsPage: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => openDetails(student)}
-                            title="Student profile"
+                            title="View profile & marks"
                             className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                           >
                             <Eye size={16} />
                           </button>
-                          <button
-                            onClick={() => void openMarkView(student)}
-                            title="View marks"
-                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                          >
-                            <BarChart3 size={16} />
-                          </button>
-                          <button
-                            onClick={() => void handleCopyLink(student)}
-                            title="Copy submission link"
-                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                          >
-                            <Copy size={16} />
-                          </button>
-                          <button
-                            onClick={() => void handleResend(student)}
-                            disabled={resendingId === student.id}
-                            title="Resend link email"
-                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50"
-                          >
-                            {resendingId === student.id ? (
-                              <Loader2 size={16} className="animate-spin" />
-                            ) : (
-                              <Send size={16} />
-                            )}
-                          </button>
-                          <button
-                            onClick={() => openEdit(student)}
-                            title="Edit student"
-                            className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          {isOrgAdmin && (
+                          <div className="relative">
                             <button
-                              onClick={() => void handleDelete(student)}
-                              title="Delete student"
-                              className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              onClick={() => setActionsMenuId(actionsMenuId === student.id ? null : student.id)}
+                              title="More actions"
+                              className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                             >
-                              <Trash2 size={16} />
+                              <MoreVertical size={16} />
                             </button>
-                          )}
+                            {actionsMenuId === student.id && (
+                              <>
+                                <button
+                                  className="fixed inset-0 z-40 cursor-default"
+                                  onClick={() => setActionsMenuId(null)}
+                                  aria-label="Close actions"
+                                />
+                                <div className="absolute right-0 top-full mt-1 z-50 w-44 rounded-xl border border-gray-100 bg-white shadow-xl py-1.5">
+                                  <button
+                                    onClick={() => { setActionsMenuId(null); void handleCopyLink(student); }}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                                  >
+                                    <Copy size={14} /> Copy submission link
+                                  </button>
+                                  <button
+                                    onClick={() => { setActionsMenuId(null); void handleResend(student); }}
+                                    disabled={resendingId === student.id}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                  >
+                                    {resendingId === student.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                                    Resend link email
+                                  </button>
+                                  <button
+                                    onClick={() => { setActionsMenuId(null); openEdit(student); }}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                                  >
+                                    <Pencil size={14} /> Edit student
+                                  </button>
+                                  {isOrgAdmin && (
+                                    <button
+                                      onClick={() => { setActionsMenuId(null); void handleDelete(student); }}
+                                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
+                                    >
+                                      <Trash2 size={14} /> Delete student
+                                    </button>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>

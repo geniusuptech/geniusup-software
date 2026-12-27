@@ -266,9 +266,9 @@ export const BillingPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" />
-        <StatCard label="Est. Monthly Revenue" value={money(totalMRR)} icon={Receipt} color="green" />
-        <StatCard label="Collected (Paid)" value={money(totalCollected)} icon={FileText} color="purple" />
+        <StatCard label="Organizations" value={organizations.length} icon={Building2} color="blue" hint="Organizations with billing settings." />
+        <StatCard label="Est. Monthly Revenue" value={money(totalMRR)} icon={Receipt} color="green" hint="Expected monthly billing total." />
+        <StatCard label="Collected (Paid)" value={money(totalCollected)} icon={FileText} color="purple" hint="Invoices already marked paid." />
       </div>
 
       <div className="bg-gradient-to-b from-white to-slate-50/50 rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -280,7 +280,7 @@ export const BillingPage: React.FC = () => {
             Monthly fee + per-student fee (ZAR). Total = fee + per-student × students.
           </p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-hidden">
           <table className="w-full text-left">
             <thead>
               <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
@@ -378,7 +378,7 @@ export const BillingPage: React.FC = () => {
             No invoices yet. Set pricing above and generate your first invoice.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-hidden">
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
