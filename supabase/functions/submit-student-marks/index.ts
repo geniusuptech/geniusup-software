@@ -87,6 +87,12 @@ Deno.serve(async (req: Request) => {
         body?.marks_json && typeof body.marks_json === 'object' && !Array.isArray(body.marks_json)
           ? body.marks_json
           : {};
+      const semesterValue = (marksJson as { semester?: unknown }).semester;
+      if (typeof semesterValue === 'string' && semesterValue.trim()) {
+        (marksJson as Record<string, unknown>).semester = semesterValue.trim().slice(0, 120);
+      } else {
+        delete (marksJson as Record<string, unknown>).semester;
+      }
       const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 2000) : null;
       const proof =
         typeof body?.proof === 'string' && /^(data:image\/|data:application\/pdf)/.test(body.proof)

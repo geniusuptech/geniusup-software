@@ -30,10 +30,22 @@ const ASSESSMENT_TYPES = [
 
 const SEMESTERS = [
   'Semester 1, 2026',
-  'Semester 2, 2025',
+  'Semester 2, 2026',
   'Semester 1, 2025',
+  'Semester 2, 2025',
+  'Term 1',
+  'Term 2',
+  'Term 3',
   'Other',
 ];
+
+function defaultSemester(): string {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const year = now.getFullYear();
+  if (month >= 7) return `Semester 1, ${year}`;
+  return `Semester 2, ${year - 1}`;
+}
 
 const FUNCTIONS_BASE = `${(import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? ''}/functions/v1`;
 const ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
@@ -67,7 +79,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
   const [loadError, setLoadError] = useState('');
   const [context, setContext] = useState<SubmitContext | null>(null);
   const [rows, setRows] = useState<AssessmentRow[]>([emptyRow()]);
-  const [semester, setSemester] = useState(SEMESTERS[0]);
+  const [semester, setSemester] = useState(defaultSemester);
   const [wellness, setWellness] = useState('3');
   const [notes, setNotes] = useState('');
   const proofInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -378,16 +390,20 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Semester</label>
-                  <select
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Semester / term</label>
+                  <input
                     value={semester}
                     onChange={(e) => setSemester(e.target.value)}
+                    list="semester-options"
+                    placeholder="Choose a suggestion or type your own term"
                     className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:bg-white focus:border-[#1E71B8] outline-none"
-                  >
+                  />
+                  <datalist id="semester-options">
                     {SEMESTERS.map((item) => (
-                      <option key={item} value={item}>{item}</option>
+                      <option key={item} value={item} />
                     ))}
-                  </select>
+                  </datalist>
+                  <p className="text-[11px] text-gray-400 px-1">Pick a suggestion or type the term/period your organization uses.</p>
                 </div>
 
                 <div className="space-y-2">
