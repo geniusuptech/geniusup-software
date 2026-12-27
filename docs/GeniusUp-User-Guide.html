@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GeniusUp User Guide</title>
+<style>
+  :root { --blue:#1E71B8; --ink:#0F172A; --muted:#64748B; --line:#E2E8F0; --soft:#F8FAFC; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,Segoe UI,Arial,sans-serif; color:var(--ink); background:#fff; }
+  .page { max-width:880px; margin:0 auto; padding:48px 40px 72px; }
+  .cover { border-bottom:1px solid var(--line); padding-bottom:28px; margin-bottom:32px; }
+  .brand { color:var(--blue); font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:12px; }
+  h1 { font-size:40px; line-height:1.05; margin:10px 0 8px; }
+  h2 { font-size:24px; margin:34px 0 12px; padding-top:10px; border-top:1px solid var(--line); }
+  h3 { font-size:17px; margin:22px 0 8px; }
+  p, li { font-size:14px; line-height:1.65; color:#334155; }
+  ul, ol { padding-left:22px; }
+  li { margin:5px 0; }
+  .lead { font-size:16px; color:var(--muted); max-width:720px; }
+  .card { background:var(--soft); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:14px 0; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .tag { display:inline-block; background:#EFF6FF; color:var(--blue); border-radius:999px; padding:4px 10px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; margin-right:6px; }
+  .footer-note { margin-top:42px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .print-btn { position:fixed; right:18px; bottom:18px; background:var(--blue); color:#fff; border:0; border-radius:12px; padding:12px 16px; font-weight:800; cursor:pointer; box-shadow:0 10px 30px rgba(30,113,184,.25); }
+  @media print { .print-btn { display:none; } .page { padding:24px; } }
+</style>
+</head>
+<body>
+<button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+<div class="page">
+  <div class="cover">
+    <div class="brand">GeniusUp</div>
+    <h1>User Guide</h1>
+    <p class="lead">For organization administrators and coordinators. This guide explains how to use GeniusUp, report on student progress, and protect student data.</p>
+  </div>
+
+  <h2>What GeniusUp does</h2>
+  <p>GeniusUp helps organizations collect structured student updates, monitor wellbeing and academic progress, and turn activity into clear reports for leadership, funders, and partners.</p>
+  <div class="grid">
+    <div class="card"><strong>Students can submit</strong><ul><li>Subject and assessment marks</li><li>Assessment dates and weights</li><li>Evidence files such as screenshots or PDFs</li><li>Wellness rating</li><li>Notes</li></ul></div>
+    <div class="card"><strong>Staff can review</strong><ul><li>Live submissions</li><li>Student profiles and history</li><li>Wellness and risk indicators</li><li>Missing submission status</li><li>Cohort, subject, trend, and risk reports</li></ul></div>
+  </div>
+
+  <h2>Roles</h2>
+  <h3>Organization Administrator</h3>
+  <p>Manages the whole organization: students, coordinators, reports, reminders, exports, and billing where enabled.</p>
+  <h3>Coordinator</h3>
+  <p>Manages only assigned students: profiles, marks, wellness, notes, evidence, links, reminders, and scoped exports.</p>
+  <h3>Student</h3>
+  <p>Uses a personal submission link. Students do not need a staff dashboard account.</p>
+
+  <h2>Administrator guide</h2>
+  <ul>
+    <li><strong>Dashboard</strong> — quick view of students, submissions, risk, wellness, and recent activity.</li>
+    <li><strong>Students</strong> — add/import students, assign coordinators, copy links, resend reminders, bulk actions, and exports.</li>
+    <li><strong>Coordinators</strong> — create accounts, edit access, disable coordinators, and expand assigned students.</li>
+    <li><strong>Reports</strong> — cohort, subject, trend, risk, compliance, and student-level analysis.</li>
+    <li><strong>Settings</strong> — optional reminder schedules and organization controls.</li>
+    <li><strong>Billing</strong> — pricing, monthly totals, and invoice history where enabled.</li>
+  </ul>
+  <p>Every major section has an export menu for CSV, Excel, and PDF. Exports only include the section currently being viewed.</p>
+
+  <h2>Coordinator guide</h2>
+  <ul>
+    <li>Open <strong>Students</strong> to see assigned students only.</li>
+    <li>Click a student to open the profile modal.</li>
+    <li>Use tabs for <strong>Overview</strong>, <strong>Submissions</strong>, and <strong>Evidence</strong>.</li>
+    <li>Copy or resend submission links when needed.</li>
+    <li>Export your scoped student data for reporting.</li>
+  </ul>
+
+  <h2>Reports and exports</h2>
+  <p>Exports are designed for real organizational reporting:</p>
+  <ul>
+    <li><span class="tag">CSV</span> easy to open in Excel, Google Sheets, or analysis tools</li>
+    <li><span class="tag">Excel</span> formatted workbook for reports and sharing</li>
+    <li><span class="tag">PDF</span> branded document for meetings, boards, funders, or universities</li>
+  </ul>
+  <p>Use exports to show participation trends, improving or declining cohorts, subjects needing support, risk levels, wellness changes, reminder effectiveness, and whether support investment is producing outcomes.</p>
+
+  <h2>How student data is protected</h2>
+  <ul>
+    <li>Organization-level data separation keeps each organization’s data independent.</li>
+    <li>Role-based access means coordinators see only assigned students.</li>
+    <li>Students use personal secure links rather than staff accounts.</li>
+    <li>Imported students are not emailed automatically unless the organization chooses that option.</li>
+    <li>Reminder emails are manual or explicitly enabled by the organization.</li>
+    <li>Evidence files are stored with submissions and viewed only by authorized staff.</li>
+    <li>Exports are staff-only and generated only when authorized users choose to export.</li>
+    <li>Student data is not exposed as a public directory.</li>
+  </ul>
+  <p>Organizations should still follow their own privacy policies and legal obligations, such as POPIA or GDPR where applicable.</p>
+
+  <h2>Best practices</h2>
+  <ul>
+    <li>Do not share student submission links publicly.</li>
+    <li>Verify student emails before sending links.</li>
+    <li>Use reminders intentionally for students who have not submitted.</li>
+    <li>Review notes and evidence before deciding follow-up support.</li>
+    <li>Export reports before board, funder, or university meetings.</li>
+    <li>Keep coordinator assignments accurate.</li>
+  </ul>
+
+  <h2>Troubleshooting</h2>
+  <ul>
+    <li><strong>Student did not receive link:</strong> check email, use Copy Link, or Resend.</li>
+    <li><strong>Coordinator cannot see student:</strong> confirm assignment or reassign the student.</li>
+    <li><strong>Submission missing:</strong> check reminder status and resend if needed.</li>
+    <li><strong>Export empty:</strong> check filters; exports only include the current section.</li>
+  </ul>
+
+  <div class="footer-note">GeniusUp User Guide · For organization administrators and coordinators · Powered by GeniusUp</div>
+</div>
+</body>
+</html>
