@@ -46,7 +46,6 @@ They can:
 - Create and manage coordinator accounts
 - Send or resend student submission links
 - Enable optional monthly reminder schedules
-- Review billing and invoices where enabled
 - Export organization-level data
 
 ### Coordinator
@@ -74,7 +73,7 @@ Students do not need a dashboard login. They use a personal submission link sent
 2. Sign in with your organization account.
 3. If you are an administrator, confirm your organization name appears correctly in the top/side navigation.
 4. If you are a coordinator, confirm you only see students assigned to you.
-5. Use the sidebar to move between Dashboard, Students, Reports, Coordinators, Organizations, Settings, and Billing where available.
+5. Use the sidebar to move between Dashboard, Students, Reports, Coordinators, and Settings for administrators, or Dashboard, My Students, Reports, and Settings for coordinators.
 
 If something looks wrong, check that you are logged into the correct organization account.
 
@@ -152,10 +151,6 @@ Reminder options are staff-controlled:
 - Optional monthly automatic reminders if enabled
 
 Students are not emailed just because they were imported. Reminder emails only happen when staff choose to send them or when the organization enables the optional schedule.
-
-### Billing
-
-Where billing is enabled, administrators can review organization pricing, monthly totals, and invoice history. Invoice PDFs are generated for records and partner reporting.
 
 ---
 
@@ -240,7 +235,6 @@ You can export:
 - Risk distribution
 - Submission compliance
 - Reminder/missing submission status
-- Billing pricing and invoices
 
 Exports are available as:
 
