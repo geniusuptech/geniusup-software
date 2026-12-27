@@ -363,7 +363,7 @@ export async function bulkCreateStudents(
 
 export async function updateOrganization(
   organizationId: string,
-  patch: Partial<Pick<Organization, 'name' | 'slug' | 'logo_url' | 'is_active'>>,
+  patch: Partial<Pick<Organization, 'name' | 'slug' | 'logo_url' | 'is_active' | 'auto_reminders_enabled' | 'auto_reminders_day'>>,
 ): Promise<{ error?: string }> {
   const { error } = await supabase
     .from('organizations')

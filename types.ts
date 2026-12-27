@@ -230,6 +230,9 @@ export interface Organization {
   is_active: boolean;
   monthly_fee_cents?: number;
   per_student_fee_cents?: number;
+  auto_reminders_enabled?: boolean;
+  auto_reminders_day?: number;
+  auto_reminders_last_sent_at?: string | null;
   created_at: string;
 }
 

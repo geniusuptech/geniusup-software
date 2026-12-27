@@ -281,6 +281,16 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                       const avg = submissionAvg(submission);
                       const wellness = wellnessOf(submission);
                       const subjectCount = Array.isArray(submission.marks_json?.subjects) ? submission.marks_json.subjects.length : 0;
+                      const assessments = (Array.isArray(submission.marks_json?.assessments) ? submission.marks_json.assessments : []) as Array<{
+                        subject?: string;
+                        assessment_type?: string;
+                        mark?: number;
+                        weight?: number;
+                        date?: string | null;
+                        proof?: string;
+                        proof_name?: string;
+                      }>;
+                      const evidenceCount = assessments.filter((a) => a.proof).length + (submission.proof ? 1 : 0);
                       return (
                         <div key={submission.id} className="p-4">
                           <div className="flex items-center justify-between gap-3">
@@ -290,9 +300,35 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                               {wellness !== null && <span className="text-xs font-bold text-gray-500">wellness {wellness}/5</span>}
                             </div>
                           </div>
-                          <p className="text-xs text-gray-500 mt-1">{subjectCount} subject{subjectCount === 1 ? '' : 's'} captured</p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {subjectCount} subject{subjectCount === 1 ? '' : 's'} captured
+                            {evidenceCount > 0 ? ` · ${evidenceCount} evidence file${evidenceCount === 1 ? '' : 's'}` : ''}
+                          </p>
                           {submission.notes && <p className="text-sm text-gray-600 mt-2">{submission.notes}</p>}
                           {submission.proof && <ProofPreview src={submission.proof} />}
+                          {assessments.length > 0 && (
+                            <div className="mt-3 space-y-2">
+                              {assessments.map((assessment, index) => {
+                                const proof = typeof assessment.proof === 'string' ? assessment.proof : '';
+                                return (
+                                  <div key={index} className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <p className="text-xs font-black text-gray-900 truncate">{assessment.subject || 'Assessment'}</p>
+                                      <p className="text-xs font-black text-[#1E71B8] shrink-0">
+                                        {assessment.assessment_type || 'Assessment'} · {Number(assessment.mark ?? 0).toFixed(0)}%
+                                      </p>
+                                    </div>
+                                    <p className="text-[11px] text-gray-400 mt-0.5">
+                                      {assessment.date ? formatDateTime(assessment.date) : 'No date'}
+                                      {assessment.weight ? ` · weight ${assessment.weight}%` : ''}
+                                      {assessment.proof_name ? ` · ${assessment.proof_name}` : ''}
+                                    </p>
+                                    {proof && <ProofPreview src={proof} />}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       );
                     })

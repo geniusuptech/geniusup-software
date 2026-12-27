@@ -1148,16 +1148,14 @@ export const StudentsPage: React.FC = () => {
                 >
                   Clear
                 </button>
-                {isOrgAdmin && (
-                  <button
-                    onClick={() => void handleBulkDelete()}
-                    disabled={bulkDeleting}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
-                  >
-                    {bulkDeleting && <Loader2 size={14} className="animate-spin" />}
-                    <Trash2 size={14} /> Delete Selected
-                  </button>
-                )}
+                <button
+                  onClick={() => void handleBulkDelete()}
+                  disabled={bulkDeleting}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60"
+                >
+                  {bulkDeleting && <Loader2 size={14} className="animate-spin" />}
+                  <Trash2 size={14} /> Delete Selected
+                </button>
               </div>
             </div>
           )}
@@ -1326,14 +1324,12 @@ export const StudentsPage: React.FC = () => {
                                   >
                                     <Pencil size={14} /> Edit student
                                   </button>
-                                  {isOrgAdmin && (
-                                    <button
-                                      onClick={() => { setActionsMenuId(null); void handleDelete(student); }}
-                                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
-                                    >
-                                      <Trash2 size={14} /> Delete student
-                                    </button>
-                                  )}
+                                  <button
+                                    onClick={() => { setActionsMenuId(null); void handleDelete(student); }}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 size={14} /> Delete student
+                                  </button>
                                 </div>
                               </>
                             )}

@@ -5,8 +5,10 @@ import {
   Mail,
   Lock,
   CheckCircle2,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../services/authService';
+import { updateOrganization } from '../utils/globalState';
 import type { UserRole } from '../types';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -25,11 +27,19 @@ export const SettingsPage: React.FC = () => {
   const [savingPassword, setSavingPassword] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [autoRemindersEnabled, setAutoRemindersEnabled] = useState(false);
+  const [autoRemindersDay, setAutoRemindersDay] = useState(1);
+  const [savingReminders, setSavingReminders] = useState(false);
 
   useEffect(() => {
     setFirstName(profile?.first_name ?? '');
     setLastName(profile?.last_name ?? '');
   }, [profile?.id, profile?.first_name, profile?.last_name]);
+
+  useEffect(() => {
+    setAutoRemindersEnabled(Boolean(organization?.auto_reminders_enabled));
+    setAutoRemindersDay(Math.min(Math.max(Number(organization?.auto_reminders_day ?? 1), 1), 28));
+  }, [organization?.id, organization?.auto_reminders_enabled, organization?.auto_reminders_day]);
 
   const notify = (msg: string) => {
     setAlert(msg);
@@ -52,6 +62,22 @@ export const SettingsPage: React.FC = () => {
       return;
     }
     notify('Profile updated successfully');
+  };
+
+  const handleSaveReminders = async () => {
+    if (!organization?.id) return;
+    setError('');
+    setSavingReminders(true);
+    const result = await updateOrganization(organization.id, {
+      auto_reminders_enabled: autoRemindersEnabled,
+      auto_reminders_day: autoRemindersDay,
+    });
+    setSavingReminders(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    notify('Auto reminder schedule saved.');
   };
 
   const handleChangePassword = async () => {
@@ -212,6 +238,68 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {organization && profile?.role === 'ORG_ADMIN' && (
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+              <div className="p-8 space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
+                    <Bell size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900">Automated submission reminders</h3>
+                    <p className="text-xs text-gray-500">
+                      Choose a day each month to email students who still have not submitted.
+                    </p>
+                  </div>
+                </div>
+                <label className="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-4 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoRemindersEnabled}
+                    onChange={(e) => setAutoRemindersEnabled(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-bold text-gray-900">Enable monthly auto reminders</span>
+                    <span className="block text-xs text-gray-500 mt-0.5">
+                      Students who submitted recently are skipped. Manual Copy Link and Resend still work anytime.
+                    </span>
+                  </span>
+                </label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Send on day</label>
+                    <select
+                      value={autoRemindersDay}
+                      onChange={(e) => setAutoRemindersDay(Number(e.target.value))}
+                      disabled={!autoRemindersEnabled}
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500/10 focus:bg-white focus:border-blue-500 outline-none transition-all disabled:opacity-60"
+                    >
+                      {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+                        <option key={day} value={day}>{day}{day === 1 ? 'st' : day === 2 ? 'nd' : day === 3 ? 'rd' : 'th'} of each month</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Last auto send</label>
+                    <div className="px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-500">
+                      {organization.auto_reminders_last_sent_at
+                        ? new Date(organization.auto_reminders_last_sent_at).toLocaleDateString()
+                        : 'Never'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => void handleSaveReminders()}
+                  disabled={savingReminders}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-all disabled:opacity-60"
+                >
+                  <Save size={16} /> {savingReminders ? 'Saving...' : 'Save Reminder Schedule'}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
             <div className="p-8 space-y-5">

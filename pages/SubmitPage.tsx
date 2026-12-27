@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2, CheckCircle2, Loader2, Send, Paperclip, FileText, X } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, Loader2, Send, Paperclip, FileText } from 'lucide-react';
 
 interface SubmitContext {
   organization: { name: string; slug: string; logo_url: string | null } | null;
@@ -13,6 +13,8 @@ interface AssessmentRow {
   mark: string;
   weight: string;
   date: string;
+  proof: string;
+  proofName: string;
 }
 
 const ASSESSMENT_TYPES = [
@@ -42,6 +44,8 @@ const emptyRow = (): AssessmentRow => ({
   mark: '',
   weight: '',
   date: new Date().toISOString().slice(0, 10),
+  proof: '',
+  proofName: '',
 });
 
 async function parseResponseError(res: Response): Promise<string> {
@@ -55,7 +59,7 @@ async function parseResponseError(res: Response): Promise<string> {
 }
 
 function rowTouched(row: AssessmentRow): boolean {
-  return Boolean(row.subject.trim() || row.mark.trim() || row.weight.trim() || row.date);
+  return Boolean(row.subject.trim() || row.mark.trim() || row.weight.trim() || row.proof);
 }
 
 export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
@@ -66,9 +70,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
   const [semester, setSemester] = useState(SEMESTERS[0]);
   const [wellness, setWellness] = useState('3');
   const [notes, setNotes] = useState('');
-  const [proof, setProof] = useState('');
-  const [proofName, setProofName] = useState('');
-  const proofInputRef = useRef<HTMLInputElement | null>(null);
+  const proofInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -105,19 +107,20 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
   };
 
-  const handleProofFile = (file: File | null) => {
+  const handleAssessmentProof = (index: number, file: File | null) => {
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) {
-      setFormError('Proof file must be under 4 MB.');
+      setFormError('Evidence file must be under 4 MB.');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setProof(String(reader.result ?? ''));
-      setProofName(file.name);
+      const dataUrl = String(reader.result ?? '');
+      setRows((prev) => prev.map((row, i) => (i === index ? { ...row, proof: dataUrl, proofName: file.name } : row)));
     };
     reader.readAsDataURL(file);
-    if (proofInputRef.current) proofInputRef.current.value = '';
+    const input = proofInputRefs.current[index];
+    if (input) input.value = '';
   };
 
   const subjectSummary = useMemo(() => {
@@ -144,6 +147,8 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
       mark: row.mark.trim(),
       weight: row.weight.trim(),
       date: row.date,
+      proof: row.proof || null,
+      proof_name: row.proofName || null,
     }));
 
     if (cleaned.length === 0) {
@@ -189,11 +194,12 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
               mark: Number(row.mark),
               weight: row.weight === '' ? 0 : Number(row.weight),
               date: row.date || null,
+              proof: row.proof,
+              proof_name: row.proof_name,
             })),
             subjects: subjectSummary.map((row) => ({ subject: row.subject, mark: row.mark })),
           },
           notes: notes.trim(),
-          proof: proof || null,
         }),
       });
       if (!res.ok) throw new Error(await parseResponseError(res));
@@ -298,7 +304,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                         <select
                           value={row.assessment_type}
                           onChange={(e) => updateRow(index, 'assessment_type', e.target.value)}
-                          className="md:col-span-3 px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:border-[#1E71B8] outline-none"
+                          className="md:col-span-2 px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:border-[#1E71B8] outline-none"
                         >
                           {ASSESSMENT_TYPES.map((type) => (
                             <option key={type} value={type}>{type}</option>
@@ -328,6 +334,29 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                           onChange={(e) => updateRow(index, 'date', e.target.value)}
                           className="md:col-span-1 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:border-[#1E71B8] outline-none"
                         />
+                        <div className="md:col-span-1 flex items-center">
+                          <input
+                            ref={(el) => { proofInputRefs.current[index] = el; }}
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="hidden"
+                            onChange={(e) => handleAssessmentProof(index, e.target.files?.[0] ?? null)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => proofInputRefs.current[index]?.click()}
+                            title={row.proof ? `Evidence attached: ${row.proofName}` : 'Attach evidence for this assessment (screenshot or PDF)'}
+                            aria-label={row.proof ? `Replace evidence for ${row.subject || 'this assessment'}` : `Attach evidence for ${row.subject || 'this assessment'}`}
+                            className={`w-full flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl border text-xs font-black transition-colors ${
+                              row.proof
+                                ? 'bg-green-50 border-green-200 text-green-700'
+                                : 'bg-white border-gray-200 text-gray-500 hover:border-[#1E71B8]/50 hover:text-[#1E71B8]'
+                            }`}
+                          >
+                            {row.proof ? <FileText size={15} /> : <Paperclip size={15} />}
+                            <span className="hidden lg:inline">{row.proof ? 'Evidence' : 'Attach'}</span>
+                          </button>
+                        </div>
                       </div>
                       {rows.length > 1 && (
                         <div className="flex justify-end">
@@ -344,7 +373,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                     </div>
                   ))}
                   <p className="text-[11px] text-gray-400 px-1">
-                    Weight is optional — leave blank for equal weighting. You can add tests, assignments, quizzes and exams for different subjects.
+                    Weight is optional — leave blank for equal weighting. Tap the paperclip on any assessment to attach evidence (screenshot, photo or PDF); you can submit everything once at the bottom.
                   </p>
                 </div>
 
@@ -395,53 +424,6 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                     placeholder="Anything you'd like your coordinator to know..."
                     className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:bg-white focus:border-[#1E71B8] outline-none resize-none"
                   />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">
-                    Proof of assessment (optional)
-                  </label>
-                  <p className="text-[11px] text-gray-400 px-1">
-                    Upload a screenshot/photo of your marks or assessment, or a PDF. Staff will see it with this submission.
-                  </p>
-                  <input
-                    ref={proofInputRef}
-                    type="file"
-                    accept="image/*,application/pdf"
-                    className="hidden"
-                    onChange={(e) => handleProofFile(e.target.files?.[0] ?? null)}
-                  />
-                  {proof ? (
-                    <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-3 flex items-center gap-3">
-                      {proof.startsWith('data:image/') ? (
-                        <img src={proof} alt="Proof preview" className="h-14 w-14 rounded-lg object-cover border border-gray-100" />
-                      ) : (
-                        <div className="h-14 w-14 rounded-lg bg-white border border-gray-100 flex items-center justify-center text-[#1E71B8]">
-                          <FileText size={22} />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-gray-900 truncate">{proofName || 'Proof attached'}</p>
-                        <p className="text-[11px] text-gray-500">{proof.startsWith('data:image/') ? 'Image proof' : 'PDF proof'}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => { setProof(''); setProofName(''); }}
-                        className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50"
-                        aria-label="Remove proof"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => proofInputRef.current?.click()}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed border-gray-300 bg-gray-50 text-sm font-bold text-gray-600 hover:border-[#1E71B8]/50 hover:text-[#1E71B8] transition-colors"
-                    >
-                      <Paperclip size={16} /> Choose proof file
-                    </button>
-                  )}
                 </div>
 
                 <button

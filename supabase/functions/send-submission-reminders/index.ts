@@ -11,8 +11,22 @@ interface ReminderStudent {
   last_reminder_sent_at: string | null;
   pending_reminder_count: number;
   organizations:
-    | { name: string; logo_url: string | null; is_active: boolean }
-    | { name: string; logo_url: string | null; is_active: boolean }[]
+    | {
+        name: string;
+        logo_url: string | null;
+        is_active: boolean;
+        auto_reminders_enabled?: boolean;
+        auto_reminders_day?: number | null;
+        auto_reminders_last_sent_at?: string | null;
+      }
+    | {
+        name: string;
+        logo_url: string | null;
+        is_active: boolean;
+        auto_reminders_enabled?: boolean;
+        auto_reminders_day?: number | null;
+        auto_reminders_last_sent_at?: string | null;
+      }[]
     | null;
 }
 
@@ -192,7 +206,7 @@ Deno.serve(async (req: Request) => {
     let query = admin
       .from('students')
       .select(
-        'id, organization_id, first_name, last_name, email, submission_token, last_reminder_sent_at, pending_reminder_count, organizations(name, logo_url, is_active)',
+        'id, organization_id, first_name, last_name, email, submission_token, last_reminder_sent_at, pending_reminder_count, organizations(name, logo_url, is_active, auto_reminders_enabled, auto_reminders_day, auto_reminders_last_sent_at)',
       );
 
     if (studentIds.length > 0) {
@@ -223,6 +237,8 @@ Deno.serve(async (req: Request) => {
       return org?.is_active;
     });
 
+    const scheduledRun = isCron && studentIds.length === 0;
+
     // For bulk/overdue runs, only nudge students without a recent submission
     // and who haven't been reminded in the last 24 hours.
     if (studentIds.length === 0) {
@@ -241,6 +257,25 @@ Deno.serve(async (req: Request) => {
         }
         return true;
       });
+
+      if (scheduledRun) {
+        const now = new Date();
+        const today = now.getUTCDate();
+        const monthKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}`;
+        const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+        candidates = candidates.filter((student) => {
+          const org = Array.isArray(student.organizations) ? student.organizations[0] : student.organizations;
+          if (!org?.auto_reminders_enabled) return false;
+          const configuredDay = Math.min(Math.max(Number(org.auto_reminders_day ?? 1), 1), 28);
+          const dueDay = Math.min(configuredDay, daysInMonth);
+          if (today < dueDay) return false;
+          if (org.auto_reminders_last_sent_at) {
+            const lastSent = new Date(org.auto_reminders_last_sent_at);
+            if (`${lastSent.getUTCFullYear()}-${lastSent.getUTCMonth()}` === monthKey) return false;
+          }
+          return true;
+        });
+      }
     }
 
     const origin = appOrigin(req, body?.origin);
@@ -249,6 +284,7 @@ Deno.serve(async (req: Request) => {
     let skipped = 0;
     const errors: string[] = [];
     let firstError: string | null = null;
+    const sentOrganizationIds = new Set<string>();
 
     for (const student of candidates) {
       if (!student.email) {
@@ -276,6 +312,7 @@ Deno.serve(async (req: Request) => {
       }
 
       sent++;
+      sentOrganizationIds.add(student.organization_id);
       const sentAt = new Date().toISOString();
       const { error: updateError } = await admin
         .from('students')
@@ -285,6 +322,14 @@ Deno.serve(async (req: Request) => {
         })
         .eq('id', student.id);
       if (updateError) console.error('Failed to update reminder tracking:', updateError.message);
+    }
+
+    if (scheduledRun && sentOrganizationIds.size > 0) {
+      const { error: orgUpdateError } = await admin
+        .from('organizations')
+        .update({ auto_reminders_last_sent_at: new Date().toISOString() })
+        .in('id', Array.from(sentOrganizationIds));
+      if (orgUpdateError) console.error('Failed to update auto reminder schedule:', orgUpdateError.message);
     }
 
     return json({

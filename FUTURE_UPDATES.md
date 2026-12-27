@@ -64,3 +64,20 @@ supabase functions deploy submit-student-marks
 ```
 
 Future improvements: virus scanning, file size limits in the edge function, thumbnails in lists, and proof download audit logs.
+
+## Automated submission reminders
+
+Org admins can enable a monthly auto-reminder schedule in Settings and choose the day of month. The scheduled run only emails students who still have not submitted recently and skips organizations already sent that month. Manual resend/copy-link remains available for coordinators and admins.
+
+Run before using auto reminders in production:
+
+```bash
+supabase db push
+# applies:
+# supabase/migrations/20261229_auto_submission_reminders.sql
+# supabase/migrations/20261230_coordinator_student_delete.sql
+
+supabase functions deploy send-submission-reminders
+```
+
+Future improvements: per-coordinator schedules, reminder templates, SMS/WhatsApp reminders, and send-time analytics.
