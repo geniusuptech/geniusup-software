@@ -290,6 +290,7 @@ export interface StudentSubmission {
   submitted_by_token: boolean;
   marks_json: Record<string, unknown>;
   notes: string | null;
+  proof: string | null;
   submitted_at: string;
 }
 

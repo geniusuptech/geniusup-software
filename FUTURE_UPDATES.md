@@ -48,3 +48,19 @@ supabase db push
 - Push/email notifications for unread staff notes.
 - Audit log for edited/deleted notes.
 - Mobile-responsive chat layout and keyboard shortcuts.
+
+## Submission proof attachments
+
+Students can optionally attach proof (image screenshot/photo or PDF) on the public submit page. The file is stored as a text data URL in `student_submissions.proof` and rendered inline for staff.
+
+Run before using proof attachments in production:
+
+```bash
+supabase db push
+# or apply manually:
+# supabase/migrations/20261228_student_submission_proof.sql
+
+supabase functions deploy submit-student-marks
+```
+
+Future improvements: virus scanning, file size limits in the edge function, thumbnails in lists, and proof download audit logs.

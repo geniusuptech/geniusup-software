@@ -50,6 +50,24 @@ function wellnessOf(submission: SubmissionWithStudent): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function ProofPreview({ src }: { src: string }) {
+  const isImage = src.startsWith('data:image/');
+  const isPdf = src.startsWith('data:application/pdf');
+  return (
+    <div className="mt-3 rounded-xl border border-gray-100 overflow-hidden bg-gray-50">
+      {isImage ? (
+        <img src={src} alt="Submission proof" className="max-h-64 w-full object-contain" />
+      ) : isPdf ? (
+        <object data={src} type="application/pdf" className="h-64 w-full">
+          <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">Open proof PDF</a>
+        </object>
+      ) : (
+        <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">View proof</a>
+      )}
+    </div>
+  );
+}
+
 function coordinatorDisplay(student: StudentWithCoordinator): string {
   if (!student.coordinator) return 'Unassigned';
   return `${student.coordinator.first_name} ${student.coordinator.last_name}`.trim() || 'Unassigned';
@@ -274,6 +292,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                           </div>
                           <p className="text-xs text-gray-500 mt-1">{subjectCount} subject{subjectCount === 1 ? '' : 's'} captured</p>
                           {submission.notes && <p className="text-sm text-gray-600 mt-2">{submission.notes}</p>}
+                          {submission.proof && <ProofPreview src={submission.proof} />}
                         </div>
                       );
                     })

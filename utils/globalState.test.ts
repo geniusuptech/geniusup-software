@@ -55,6 +55,7 @@ function makeSubmission(
     submitted_by_token: true,
     marks_json: marks,
     notes: null,
+    proof: null,
     submitted_at: submittedAt,
     student: null,
   };

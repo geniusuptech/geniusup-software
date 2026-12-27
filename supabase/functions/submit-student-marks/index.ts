@@ -88,6 +88,10 @@ Deno.serve(async (req: Request) => {
           ? body.marks_json
           : {};
       const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 2000) : null;
+      const proof =
+        typeof body?.proof === 'string' && /^(data:image\/|data:application\/pdf)/.test(body.proof)
+          ? body.proof.slice(0, 8000000)
+          : null;
 
       const { data: submission, error: insertError } = await result.admin
         .from('student_submissions')
@@ -97,6 +101,7 @@ Deno.serve(async (req: Request) => {
           submitted_by_token: true,
           marks_json: marksJson,
           notes: notes || null,
+          proof,
         })
         .select('id, submitted_at')
         .single();
