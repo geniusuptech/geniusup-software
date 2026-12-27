@@ -13,6 +13,7 @@ import {
   Download,
 } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
+import { StudentDetailModal } from '../components/common/StudentDetailModal';
 import { useAuth } from '../services/authService';
 import type { PageID } from '../components/layout/Sidebar';
 import {
@@ -35,6 +36,7 @@ import {
   RISK_ORDER,
   riskLabel,
   type RiskBand,
+  type PerfRow,
 } from '../utils/analytics';
 import { exportToExcel } from '../utils/exportUtils';
 import { pendingReminderCount } from '../utils/studentUtils';
@@ -105,6 +107,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
   const [cohortFilter, setCohortFilter] = useState('All Cohorts');
   const [riskFilter, setRiskFilter] = useState<'ALL' | RiskBand>('ALL');
   const [page, setPage] = useState(1);
+  const [selectedRow, setSelectedRow] = useState<PerfRow | null>(null);
   const PAGE_SIZE = 10;
 
   useEffect(() => subscribeToStudents(setStudents), []);
@@ -198,7 +201,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
       ]),
     ];
     const rows = [
-      ['Student', 'Email', 'Cohort', 'Coordinator', 'Avg Score %', 'Risk', 'Last Activity'],
+      ['Student', 'Email', 'Cohort', 'Coordinator', 'Avg Score %', 'Risk', 'Last Submission'],
       ...perfRows.map((r) => [
         `${r.student.first_name} ${r.student.last_name}`.trim(),
         r.student.email,
@@ -473,7 +476,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                       <th className="px-6 py-3">Cohort</th>
                       <th className="px-6 py-3">Avg Score</th>
                       <th className="px-6 py-3">Risk Level</th>
-                      <th className="px-6 py-3">Last Activity</th>
+                      <th className="px-6 py-3">Last Submission</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -483,7 +486,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
                       return (
                         <tr
                           key={row.student.id}
-                          onClick={() => onNavigate('students')}
+                          onClick={() => setSelectedRow(row)}
                           className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
                         >
                           <td className="px-6 py-4">
@@ -666,6 +669,15 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
         <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-xs text-amber-800 font-medium">
           No marks submitted yet — risk scores and averages appear once students submit updates.
         </div>
+      )}
+
+      {selectedRow && (
+        <StudentDetailModal
+          student={selectedRow.student}
+          performance={selectedRow.performance}
+          submissions={submissions.filter((s) => s.student_id === selectedRow.student.id)}
+          onClose={() => setSelectedRow(null)}
+        />
       )}
     </div>
   );

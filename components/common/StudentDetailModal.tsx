@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -8,6 +8,7 @@ import {
   HeartPulse,
   Mail,
   MessageSquare,
+  Paperclip,
   Send,
   TrendingUp,
   X,
@@ -15,6 +16,25 @@ import {
 import type { StudentWithCoordinator, SubmissionWithStudent } from '../../types';
 import type { StudentPerformance } from '../../utils/globalState';
 import { hasPendingReminderSubmission, pendingReminderCount } from '../../utils/studentUtils';
+
+type DetailTab = 'overview' | 'submissions' | 'evidence';
+
+interface AssessmentEvidence {
+  subject?: string;
+  assessment_type?: string;
+  mark?: number;
+  weight?: number;
+  date?: string | null;
+  proof?: string;
+  proof_name?: string;
+}
+
+interface EvidenceItem {
+  key: string;
+  title: string;
+  subtitle: string;
+  src: string;
+}
 
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -50,19 +70,25 @@ function wellnessOf(submission: SubmissionWithStudent): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function assessmentsOf(submission: SubmissionWithStudent): AssessmentEvidence[] {
+  return Array.isArray(submission.marks_json?.assessments)
+    ? (submission.marks_json.assessments as AssessmentEvidence[])
+    : [];
+}
+
 function ProofPreview({ src }: { src: string }) {
   const isImage = src.startsWith('data:image/');
   const isPdf = src.startsWith('data:application/pdf');
   return (
     <div className="mt-3 rounded-xl border border-gray-100 overflow-hidden bg-gray-50">
       {isImage ? (
-        <img src={src} alt="Submission proof" className="max-h-64 w-full object-contain" />
+        <img src={src} alt="Submission evidence" className="max-h-72 w-full object-contain" />
       ) : isPdf ? (
-        <object data={src} type="application/pdf" className="h-64 w-full">
-          <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">Open proof PDF</a>
+        <object data={src} type="application/pdf" className="h-72 w-full">
+          <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">Open evidence PDF</a>
         </object>
       ) : (
-        <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">View proof</a>
+        <a href={src} target="_blank" rel="noreferrer" className="block p-4 text-sm font-bold text-[#1E71B8]">View evidence</a>
       )}
     </div>
   );
@@ -90,6 +116,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   onClose,
   children,
 }) => {
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const name = `${student.first_name} ${student.last_name}`.trim();
   const cohort = student.cohort?.trim() || 'Unassigned';
   const coordinator = coordinatorName || coordinatorDisplay(student);
@@ -102,8 +129,33 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
     [history],
   );
   const subjects = performance.subjects.filter((subject) => subject.mark > 0);
+  const evidenceItems = useMemo(() => {
+    const items: EvidenceItem[] = [];
+    history.forEach((submission) => {
+      if (submission.proof) {
+        items.push({
+          key: `${submission.id}-submission-proof`,
+          title: 'Submission proof',
+          subtitle: formatDateTime(submission.submitted_at),
+          src: submission.proof,
+        });
+      }
+      assessmentsOf(submission).forEach((assessment, index) => {
+        if (typeof assessment.proof !== 'string' || !assessment.proof) return;
+        items.push({
+          key: `${submission.id}-assessment-${index}`,
+          title: `${assessment.subject || 'Assessment'} · ${assessment.assessment_type || 'Assessment'}`,
+          subtitle: `${formatDateTime(submission.submitted_at)}${assessment.date ? ` · ${formatDate(assessment.date)}` : ''}${assessment.proof_name ? ` · ${assessment.proof_name}` : ''}`,
+          src: assessment.proof,
+        });
+      });
+    });
+    return items;
+  }, [history]);
 
   const latestSubmission = history[0] ?? null;
+  const latestAvg = latestSubmission ? submissionAvg(latestSubmission) : null;
+  const latestWellness = latestSubmission ? wellnessOf(latestSubmission) : null;
   const reminderEmails = pendingReminderCount(student);
   const hasMissingSubmission = hasPendingReminderSubmission(student, latestSubmission?.submitted_at);
   const isRepeatedReminder = reminderEmails > 1;
@@ -147,6 +199,12 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
         };
   const ReminderIcon = reminderCard.icon;
 
+  const tabs: Array<{ id: DetailTab; label: string; count?: number }> = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'submissions', label: 'Submissions', count: history.length },
+    { id: 'evidence', label: 'Evidence', count: evidenceItems.length },
+  ];
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[220] flex items-center justify-center p-4">
       <div className="bg-white rounded-3xl w-full max-w-6xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
@@ -169,7 +227,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               { label: 'Submissions', value: String(performance.totalSubmissions), icon: FileBarChart },
               { label: 'Avg score', value: performance.averageMark !== null ? `${performance.averageMark.toFixed(1)}%` : '—', icon: TrendingUp },
               { label: 'Wellness', value: performance.latestWellnessRating !== null ? `${performance.latestWellnessRating}/5` : '—', icon: HeartPulse },
-              { label: 'Last activity', value: formatDate(performance.lastMarkDate), icon: CalendarDays },
+              { label: 'Last submission', value: formatDate(performance.lastMarkDate), icon: CalendarDays },
             ].map((item) => (
               <div key={item.label} className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
                 <item.icon size={16} className="text-[#1E71B8]" />
@@ -179,7 +237,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
             <div className="space-y-4">
               <div className="rounded-2xl border border-gray-100 overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60">
@@ -217,123 +275,191 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   </div>
                 </div>
               </div>
-
-              <div className="rounded-2xl border border-gray-100 overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
-                  <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Notes</h4>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{notes.length}</span>
-                </div>
-                <div className="divide-y divide-gray-100 max-h-[300px] overflow-y-auto">
-                  {notes.length === 0 ? (
-                    <p className="p-5 text-sm text-gray-400">No submission notes yet.</p>
-                  ) : (
-                    notes.map((submission) => (
-                      <div key={submission.id} className="p-4">
-                        <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
-                          <MessageSquare size={13} className="text-[#1E71B8]" />
-                          {formatDateTime(submission.submitted_at)}
-                        </div>
-                        <p className="text-sm text-gray-700 mt-2 whitespace-pre-wrap">{submission.notes}</p>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
             </div>
 
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-gray-100 overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60">
-                  <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Subject performance</h4>
-                </div>
-                <div className="p-4 space-y-3">
-                  {subjects.length === 0 ? (
-                    <p className="text-sm text-gray-400">No subject marks yet.</p>
-                  ) : (
-                    subjects.map((subject) => {
-                      const pct = Math.max(0, Math.min(100, subject.mark));
-                      const color = subject.mark >= 70 ? 'bg-green-500' : subject.mark >= 50 ? 'bg-amber-500' : 'bg-red-500';
-                      return (
-                        <div key={subject.subject}>
-                          <div className="flex items-center justify-between text-sm mb-1">
-                            <span className="font-bold text-gray-800">{subject.subject}</span>
-                            <span className="font-black text-gray-900">{subject.mark.toFixed(0)}%</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
-                            <div className={`h-full ${color} transition-[width] duration-700 ease-out`} style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+            <div className="rounded-2xl border border-gray-100 overflow-hidden bg-white">
+              <div className="flex items-center gap-1 border-b border-gray-100 bg-gray-50/60 px-3 pt-3 overflow-x-auto">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-2 px-4 py-2.5 text-xs font-black rounded-t-xl border-b-2 transition-colors whitespace-nowrap ${
+                      activeTab === tab.id
+                        ? 'border-[#1E71B8] text-[#1E71B8] bg-white'
+                        : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-white/70'
+                    }`}
+                  >
+                    {tab.label}
+                    {typeof tab.count === 'number' && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === tab.id ? 'bg-blue-50 text-[#1E71B8]' : 'bg-gray-200 text-gray-600'}`}>
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                ))}
               </div>
 
-              <div className="rounded-2xl border border-gray-100 overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60">
-                  <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Submission history</h4>
-                </div>
-                <div className="divide-y divide-gray-100 max-h-[420px] overflow-y-auto">
-                  {history.length === 0 ? (
-                    <p className="p-5 text-sm text-gray-400">No submissions yet.</p>
-                  ) : (
-                    history.map((submission) => {
-                      const avg = submissionAvg(submission);
-                      const wellness = wellnessOf(submission);
-                      const subjectCount = Array.isArray(submission.marks_json?.subjects) ? submission.marks_json.subjects.length : 0;
-                      const assessments = (Array.isArray(submission.marks_json?.assessments) ? submission.marks_json.assessments : []) as Array<{
-                        subject?: string;
-                        assessment_type?: string;
-                        mark?: number;
-                        weight?: number;
-                        date?: string | null;
-                        proof?: string;
-                        proof_name?: string;
-                      }>;
-                      const evidenceCount = assessments.filter((a) => a.proof).length + (submission.proof ? 1 : 0);
-                      return (
-                        <div key={submission.id} className="p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <p className="text-sm font-black text-gray-900">{formatDateTime(submission.submitted_at)}</p>
-                            <div className="flex items-center gap-2">
-                              {avg !== null && <span className="text-xs font-black text-[#1E71B8]">{avg.toFixed(0)}% avg</span>}
-                              {wellness !== null && <span className="text-xs font-bold text-gray-500">wellness {wellness}/5</span>}
-                            </div>
+              <div className="p-4 md:p-5">
+                {activeTab === 'overview' && (
+                  <div className="space-y-4">
+                    {latestSubmission && (
+                      <div className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Latest submission</p>
+                            <p className="text-sm font-black text-gray-900 mt-1">{formatDateTime(latestSubmission.submitted_at)}</p>
                           </div>
-                          <p className="text-xs text-gray-500 mt-1">
-                            {subjectCount} subject{subjectCount === 1 ? '' : 's'} captured
-                            {evidenceCount > 0 ? ` · ${evidenceCount} evidence file${evidenceCount === 1 ? '' : 's'}` : ''}
-                          </p>
-                          {submission.notes && <p className="text-sm text-gray-600 mt-2">{submission.notes}</p>}
-                          {submission.proof && <ProofPreview src={submission.proof} />}
-                          {assessments.length > 0 && (
-                            <div className="mt-3 space-y-2">
-                              {assessments.map((assessment, index) => {
-                                const proof = typeof assessment.proof === 'string' ? assessment.proof : '';
-                                return (
-                                  <div key={index} className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
-                                    <div className="flex items-center justify-between gap-3">
-                                      <p className="text-xs font-black text-gray-900 truncate">{assessment.subject || 'Assessment'}</p>
-                                      <p className="text-xs font-black text-[#1E71B8] shrink-0">
-                                        {assessment.assessment_type || 'Assessment'} · {Number(assessment.mark ?? 0).toFixed(0)}%
-                                      </p>
-                                    </div>
-                                    <p className="text-[11px] text-gray-400 mt-0.5">
-                                      {assessment.date ? formatDateTime(assessment.date) : 'No date'}
-                                      {assessment.weight ? ` · weight ${assessment.weight}%` : ''}
-                                      {assessment.proof_name ? ` · ${assessment.proof_name}` : ''}
-                                    </p>
-                                    {proof && <ProofPreview src={proof} />}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+                          <div className="text-right">
+                            {latestAvg !== null && <p className="text-lg font-black text-[#1E71B8]">{latestAvg.toFixed(0)}% avg</p>}
+                            {latestWellness !== null && <p className="text-xs font-bold text-gray-500">wellness {latestWellness}/5</p>}
+                          </div>
                         </div>
-                      );
-                    })
-                  )}
-                </div>
+                        {latestSubmission.notes && (
+                          <p className="text-sm text-gray-600 mt-3 whitespace-pre-wrap">{latestSubmission.notes}</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
+                        <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Subject performance</h4>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">latest marks</span>
+                      </div>
+                      <div className="p-4 space-y-3">
+                        {subjects.length === 0 ? (
+                          <p className="text-sm text-gray-400">No subject marks yet.</p>
+                        ) : (
+                          subjects.map((subject) => {
+                            const pct = Math.max(0, Math.min(100, subject.mark));
+                            const color = subject.mark >= 70 ? 'bg-green-500' : subject.mark >= 50 ? 'bg-amber-500' : 'bg-red-500';
+                            return (
+                              <div key={subject.subject}>
+                                <div className="flex items-center justify-between text-sm mb-1">
+                                  <span className="font-bold text-gray-800">{subject.subject}</span>
+                                  <span className="font-black text-gray-900">{subject.mark.toFixed(0)}%</span>
+                                </div>
+                                <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                                  <div className={`h-full ${color} transition-[width] duration-700 ease-out`} style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
+                        <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Student notes</h4>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{notes.length}</span>
+                      </div>
+                      <div className="divide-y divide-gray-100 max-h-[280px] overflow-y-auto">
+                        {notes.length === 0 ? (
+                          <p className="p-5 text-sm text-gray-400">No submission notes yet.</p>
+                        ) : (
+                          notes.map((submission) => (
+                            <div key={submission.id} className="p-4">
+                              <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
+                                <MessageSquare size={13} className="text-[#1E71B8]" />
+                                {formatDateTime(submission.submitted_at)}
+                              </div>
+                              <p className="text-sm text-gray-700 mt-2 whitespace-pre-wrap">{submission.notes}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'submissions' && (
+                  <div className="space-y-3">
+                    {history.length === 0 ? (
+                      <p className="text-sm text-gray-400">No submissions yet.</p>
+                    ) : (
+                      history.map((submission) => {
+                        const avg = submissionAvg(submission);
+                        const wellness = wellnessOf(submission);
+                        const assessments = assessmentsOf(submission);
+                        const subjectCount = Array.isArray(submission.marks_json?.subjects) ? submission.marks_json.subjects.length : 0;
+                        const evidenceCount = assessments.filter((a) => a.proof).length + (submission.proof ? 1 : 0);
+                        return (
+                          <div key={submission.id} className="rounded-2xl border border-gray-100 bg-gray-50/50 p-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-black text-gray-900">{formatDateTime(submission.submitted_at)}</p>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                  {subjectCount} subject{subjectCount === 1 ? '' : 's'} · {assessments.length} assessment{assessments.length === 1 ? '' : 's'}
+                                  {evidenceCount > 0 ? ` · ${evidenceCount} evidence` : ''}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {avg !== null && <span className="text-xs font-black text-[#1E71B8]">{avg.toFixed(0)}% avg</span>}
+                                {wellness !== null && <span className="text-xs font-bold text-gray-500">wellness {wellness}/5</span>}
+                              </div>
+                            </div>
+
+                            {assessments.length > 0 && (
+                              <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {assessments.map((assessment, index) => (
+                                  <div key={index} className="rounded-xl border border-gray-100 bg-white px-3 py-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-xs font-black text-gray-900 truncate">{assessment.subject || 'Assessment'}</p>
+                                      <p className="text-xs font-black text-[#1E71B8] shrink-0">{Number(assessment.mark ?? 0).toFixed(0)}%</p>
+                                    </div>
+                                    <p className="text-[11px] text-gray-400 mt-0.5 truncate">
+                                      {assessment.assessment_type || 'Assessment'}{assessment.date ? ` · ${formatDate(assessment.date)}` : ''}{assessment.weight ? ` · w${assessment.weight}%` : ''}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {submission.notes && (
+                              <p className="text-sm text-gray-600 mt-3 whitespace-pre-wrap">{submission.notes}</p>
+                            )}
+
+                            {evidenceCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('evidence')}
+                                className="mt-3 inline-flex items-center gap-1.5 text-xs font-black text-[#1E71B8] hover:text-[#155c95]"
+                              >
+                                <Paperclip size={13} /> View {evidenceCount} evidence file{evidenceCount === 1 ? '' : 's'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {activeTab === 'evidence' && (
+                  <div className="space-y-4">
+                    {evidenceItems.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-gray-200 p-8 text-center">
+                        <Paperclip size={22} className="mx-auto text-gray-300" />
+                        <p className="text-sm font-bold text-gray-500 mt-3">No evidence uploaded yet.</p>
+                        <p className="text-xs text-gray-400 mt-1">Students can attach screenshots/photos/PDFs to each assessment on the submit page.</p>
+                      </div>
+                    ) : (
+                      evidenceItems.map((item) => (
+                        <div key={item.key} className="rounded-2xl border border-gray-100 bg-gray-50/50 p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-black text-gray-900 truncate">{item.title}</p>
+                              <p className="text-xs text-gray-500 mt-0.5">{item.subtitle}</p>
+                            </div>
+                            <Paperclip size={15} className="text-[#1E71B8] shrink-0 mt-1" />
+                          </div>
+                          <ProofPreview src={item.src} />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -213,7 +213,7 @@ export const ReportsPage: React.FC = () => {
       ]),
     ];
     const studentRows = [
-      ['Student', 'Email', 'Cohort', 'Coordinator', 'Submissions', 'Avg Score %', 'Wellness', 'Risk', 'Last Activity'],
+      ['Student', 'Email', 'Cohort', 'Coordinator', 'Submissions', 'Avg Score %', 'Wellness', 'Risk', 'Last Submission'],
       ...perfRows.map((r) => [
         `${r.student.first_name} ${r.student.last_name}`.trim(),
         r.student.email,
@@ -491,7 +491,7 @@ export const ReportsPage: React.FC = () => {
                   <th className="px-6 py-3">Avg</th>
                   <th className="px-6 py-3">Wellness</th>
                   <th className="px-6 py-3">Risk</th>
-                  <th className="px-6 py-3">Last activity</th>
+                  <th className="px-6 py-3">Last submission</th>
                 </tr>
               </thead>
               <tbody>
