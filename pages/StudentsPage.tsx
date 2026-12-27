@@ -132,6 +132,7 @@ export const StudentsPage: React.FC = () => {
   const [importFileName, setImportFileName] = useState('');
   const [importError, setImportError] = useState('');
   const [importing, setImporting] = useState(false);
+  const [sendImportEmails, setSendImportEmails] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => subscribeToStudents(setStudents), []);
@@ -431,6 +432,7 @@ export const StudentsPage: React.FC = () => {
     setImportFileName('');
     setImportError('');
     setImporting(false);
+    setSendImportEmails(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -537,8 +539,8 @@ export const StudentsPage: React.FC = () => {
       failedRows: preview.length - result.inserted,
     });
 
-    let emailNote = '';
-    if (result.ids.length > 0) {
+    let emailNote = ' No submission emails were sent. Use Copy Link or Resend when ready.';
+    if (sendImportEmails && result.ids.length > 0) {
       const emailResult = await sendLinkReminders(result.ids);
       if (emailResult.error) {
         emailNote = ` Link emails were not sent (${emailResult.error}). Use Copy Link to share manually.`;
@@ -806,7 +808,7 @@ export const StudentsPage: React.FC = () => {
                     Import Students CSV
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Columns: first_name, last_name, email, cohort, coordinator_first_name, coordinator_last_name
+                    Columns: first_name, last_name, email, cohort, coordinator_first_name, coordinator_last_name. Emails are not sent unless you enable the option below.
                   </p>
                 </div>
               </div>
@@ -945,6 +947,21 @@ export const StudentsPage: React.FC = () => {
                   </div>
                 </>
               )}
+
+              <label className="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-4 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendImportEmails}
+                  onChange={(e) => setSendImportEmails(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>
+                  <span className="block text-sm font-bold text-gray-900">Email submission links after import</span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    Off by default. Enable only if you want imported students emailed immediately; otherwise use Copy Link or Resend later.
+                  </span>
+                </span>
+              </label>
             </div>
 
             <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
