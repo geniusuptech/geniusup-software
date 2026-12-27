@@ -28,23 +28,25 @@ const ASSESSMENT_TYPES = [
   'Other',
 ];
 
-const SEMESTERS = [
-  'Semester 1, 2026',
-  'Semester 2, 2026',
-  'Semester 1, 2025',
-  'Semester 2, 2025',
-  'Term 1',
-  'Term 2',
-  'Term 3',
-  'Other',
-];
-
 function defaultSemester(): string {
   const now = new Date();
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
   if (month >= 7) return `Semester 1, ${year}`;
   return `Semester 2, ${year - 1}`;
+}
+
+function semesterOptions(): string[] {
+  const year = new Date().getFullYear();
+  const years = [year, year + 1, year + 2, year - 1];
+  const terms = ['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4'];
+  return [
+    ...years.flatMap((y) => terms.map((term) => `${term}, ${y}`)),
+    'Term 1',
+    'Term 2',
+    'Term 3',
+    'Other',
+  ];
 }
 
 const FUNCTIONS_BASE = `${(import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? ''}/functions/v1`;
@@ -399,11 +401,11 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
                     className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:bg-white focus:border-[#1E71B8] outline-none"
                   />
                   <datalist id="semester-options">
-                    {SEMESTERS.map((item) => (
+                    {semesterOptions().map((item) => (
                       <option key={item} value={item} />
                     ))}
                   </datalist>
-                  <p className="text-[11px] text-gray-400 px-1">Pick a suggestion or type the term/period your organization uses.</p>
+                  <p className="text-[11px] text-gray-400 px-1">Suggestions update each year — pick one or type your own term/period.</p>
                 </div>
 
                 <div className="space-y-2">
