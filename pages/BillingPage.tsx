@@ -11,6 +11,7 @@ import {
 } from '../utils/globalState';
 import type { Invoice, OrgMatrixRow } from '../types';
 import { jsPDF } from 'jspdf';
+import { imageFormat, loadImageDataUrl } from '../utils/exportTable';
 
 const R = (cents?: number) => (cents ?? 0) / 100;
 const CURRENCIES = ['ZAR', 'USD', 'NAD', 'EUR', 'GBP'];
@@ -22,58 +23,85 @@ function monthlyTotal(org: OrgMatrixRow): number {
   return R(org.monthly_fee_cents) + R(org.per_student_fee_cents) * org.student_count;
 }
 
-function generateInvoicePdf(
+async function generateInvoicePdf(
   org: OrgMatrixRow,
   invoiceNumber: string,
   periodLabel: string,
   amountCents: number,
   currency = 'ZAR',
+  status: Invoice['status'] = 'SENT',
+  customRows?: [string, string][],
 ) {
+  const [orgLogo, geniusLogo] = await Promise.all([
+    loadImageDataUrl(org.logo_url),
+    loadImageDataUrl(`${window.location.origin}/logo.png`),
+  ]);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
   const BLUE: [number, number, number] = [30, 113, 184];
   const GREY: [number, number, number] = [90, 90, 90];
+  const INK: [number, number, number] = [15, 23, 42];
 
-  // Header band
   doc.setFillColor(...BLUE);
-  doc.rect(0, 0, W, 110, 'F');
+  doc.rect(0, 0, W, 128, 'F');
+
+  let textX = 48;
+  if (orgLogo) {
+    try {
+      doc.addImage(orgLogo, imageFormat(orgLogo), 42, 22, 52, 52);
+      textX = 106;
+    } catch {
+      textX = 48;
+    }
+  }
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.text('GENIUSUP', 48, 48);
+  doc.setFontSize(20);
+  doc.text('GENIUSUP', textX, 44);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Student Wellness & Performance Platform', 48, 68);
-  doc.setFontSize(26);
-  doc.text('INVOICE', W - 48, 48, { align: 'right' });
+  doc.text('Student Wellness & Performance Platform', textX, 62);
+  doc.setFontSize(24);
+  doc.text('INVOICE', W - 48, 44, { align: 'right' });
   doc.setFontSize(10);
-  doc.text(invoiceNumber, W - 48, 68, { align: 'right' });
+  doc.text(invoiceNumber, W - 48, 62, { align: 'right' });
+  doc.text(`${org.name} · ${periodLabel}`, W - 48, 78, { align: 'right' });
 
-  // Bill to
-  doc.setTextColor(40, 40, 40);
+  const statusLabel = status.replace('_', ' ');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  const statusWidth = doc.getTextWidth(statusLabel.toUpperCase()) + 18;
+  const statusX = W - 48 - statusWidth;
+  doc.setFillColor(255, 255, 255);
+  doc.rect(statusX, 88, statusWidth, 18, 'F');
+  doc.setTextColor(...BLUE);
+  doc.text(statusLabel.toUpperCase(), statusX + 9, 101);
+
+  doc.setTextColor(...INK);
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
-  doc.text('BILL TO', 48, 150);
+  doc.text('BILL TO', 48, 178);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(12);
-  doc.text(org.name, 48, 168);
+  doc.text(org.name, 48, 196);
   doc.setFontSize(10);
   doc.setTextColor(...GREY);
-  doc.text(`Slug: ${org.slug}`, 48, 184);
-  doc.text(`Period: ${periodLabel}`, 48, 198);
-  doc.text(`Issued: ${new Date().toLocaleDateString('en-ZA')}`, 48, 212);
+  doc.text(`Slug: ${org.slug}`, 48, 212);
+  doc.text(`Period: ${periodLabel}`, 48, 226);
+  doc.text(`Status: ${statusLabel.toUpperCase()}`, 48, 240);
+  doc.text(`Issued: ${new Date().toLocaleDateString('en-ZA')}`, 48, 254);
 
-  // Table
-  const y0 = 250;
+  const y0 = 292;
   doc.setFillColor(245, 247, 250);
   doc.rect(48, y0 - 14, W - 96, 22, 'F');
-  doc.setTextColor(90, 90, 90);
+  doc.setTextColor(...GREY);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
   doc.text('DESCRIPTION', 56, y0 + 2);
   doc.text('AMOUNT', W - 56, y0 + 2, { align: 'right' });
 
-  const rows: [string, string][] = [
+  const rows: [string, string][] = customRows ?? [
     ['Monthly platform subscription', fmt(org.monthly_fee_cents ?? 0, currency)],
     [
       `Per-student licensing × ${org.student_count} students`,
@@ -82,7 +110,7 @@ function generateInvoicePdf(
   ];
   let y = y0 + 30;
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(40, 40, 40);
+  doc.setTextColor(...INK);
   doc.setFontSize(10);
   rows.forEach(([label, amount]) => {
     doc.text(label, 56, y);
@@ -90,7 +118,6 @@ function generateInvoicePdf(
     y += 20;
   });
 
-  // Total
   doc.setDrawColor(220, 224, 230);
   doc.line(48, y + 6, W - 48, y + 6);
   doc.setFont('helvetica', 'bold');
@@ -99,16 +126,26 @@ function generateInvoicePdf(
   doc.text('TOTAL DUE', 56, y + 28);
   doc.text(fmt(amountCents, currency), W - 56, y + 28, { align: 'right' });
 
-  // Footer
+  const footerY = H - 54;
+  doc.setDrawColor(226, 232, 240);
+  doc.line(48, footerY, W - 48, footerY);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
-  doc.text('Generated with GeniusUp Platform', W / 2, doc.internal.pageSize.getHeight() - 30, {
-    align: 'center',
-  });
-  doc.text('Thank you for partnering with GeniusUp.', W / 2, doc.internal.pageSize.getHeight() - 16, {
-    align: 'center',
-  });
+  const footerText = 'Powered by GeniusUp · Student Wellness & Performance Platform';
+  const footerWidth = doc.getTextWidth(footerText);
+  const logoSize = 14;
+  const gap = 7;
+  const startX = (W - (geniusLogo ? logoSize + gap + footerWidth : footerWidth)) / 2;
+  if (geniusLogo) {
+    try {
+      doc.addImage(geniusLogo, imageFormat(geniusLogo), startX, footerY + 8, logoSize, logoSize);
+    } catch {
+      // text-only footer
+    }
+  }
+  doc.text(footerText, startX + (geniusLogo ? logoSize + gap : 0), footerY + 20);
+  doc.text('Thank you for partnering with GeniusUp.', W / 2, H - 18, { align: 'center' });
 
   doc.save(`${invoiceNumber}-${org.slug}.pdf`);
 }
@@ -119,6 +156,7 @@ export const BillingPage: React.FC = () => {
   const [fees, setFees] = useState<Record<string, { monthly: string; perStudent: string }>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [invoicingId, setInvoicingId] = useState<string | null>(null);
+  const [invoiceStatusSavingId, setInvoiceStatusSavingId] = useState<string | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [currency, setCurrency] = useState('ZAR');
   const money = (c: number) => fmt(c, currency);
@@ -235,7 +273,7 @@ export const BillingPage: React.FC = () => {
       period_label: periodLabel,
       amount_cents: amount,
       currency,
-      status: 'PAID',
+      status: 'SENT',
       notes: `Monthly subscription — ${org.student_count} students`,
     });
     setInvoicingId(null);
@@ -244,14 +282,41 @@ export const BillingPage: React.FC = () => {
       return;
     }
     await loadInvoices();
-    generateInvoicePdf(
+    await generateInvoicePdf(
       { ...org, monthly_fee_cents: monthly, per_student_fee_cents: perStudent },
       invoiceNumber,
       periodLabel,
       amount,
       currency,
+      'SENT',
     );
     setAlert(null);
+  };
+
+  const updateInvoiceStatus = async (inv: Invoice, status: Invoice['status']) => {
+    setInvoiceStatusSavingId(inv.id);
+    const { error } = await supabase.from('invoices').update({ status }).eq('id', inv.id);
+    setInvoiceStatusSavingId(null);
+    if (error) setAlert(`Could not update invoice: ${error.message}`);
+    else await loadInvoices();
+  };
+
+  const downloadInvoice = async (inv: Invoice) => {
+    const org = organizations.find((o) => o.id === inv.organization_id);
+    if (!org) {
+      setAlert('Organization not found for this invoice.');
+      return;
+    }
+    const invCurrency = inv.currency || currency;
+    await generateInvoicePdf(
+      org,
+      inv.invoice_number,
+      inv.period_label,
+      inv.amount_cents,
+      invCurrency,
+      inv.status,
+      [[`Subscription invoice — ${inv.period_label}`, fmt(inv.amount_cents, invCurrency)]],
+    );
   };
 
   const statusBadge = (s: Invoice['status']) => {
@@ -260,6 +325,7 @@ export const BillingPage: React.FC = () => {
       SENT: 'bg-blue-50 text-blue-700',
       DRAFT: 'bg-gray-50 text-gray-600',
       OVERDUE: 'bg-red-50 text-red-700',
+      CANCELLED: 'bg-rose-50 text-rose-700',
     };
     return map[s];
   };
@@ -439,6 +505,7 @@ export const BillingPage: React.FC = () => {
                   <th className="px-6 py-3">Amount</th>
                   <th className="px-6 py-3">Status</th>
                   <th className="px-6 py-3">Issued</th>
+                  <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -455,6 +522,34 @@ export const BillingPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-xs font-semibold text-gray-500">
                       {new Date(inv.issued_at).toLocaleDateString('en-ZA')}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <select
+                          value={inv.status}
+                          disabled={invoiceStatusSavingId === inv.id}
+                          onChange={(e) => void updateInvoiceStatus(inv, e.target.value as Invoice['status'])}
+                          className="px-2 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white disabled:opacity-50"
+                        >
+                          {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => void downloadInvoice(inv)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100"
+                        >
+                          <Download size={13} /> PDF
+                        </button>
+                        {inv.status !== 'CANCELLED' && (
+                          <button
+                            onClick={() => void updateInvoiceStatus(inv, 'CANCELLED')}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

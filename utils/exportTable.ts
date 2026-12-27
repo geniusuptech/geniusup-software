@@ -81,13 +81,13 @@ export function exportRowsToExcel(options: ExportTableOptions): void {
   XLSX.writeFile(workbook, `${safeFileName(options.fileName)}.xlsx`);
 }
 
-function imageFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
+export function imageFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
   if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) return 'JPEG';
   if (dataUrl.startsWith('data:image/webp')) return 'WEBP';
   return 'PNG';
 }
 
-async function loadImageDataUrl(url?: string | null): Promise<string | null> {
+export async function loadImageDataUrl(url?: string | null): Promise<string | null> {
   if (!url) return null;
   try {
     const res = await fetch(url);

@@ -243,7 +243,7 @@ export interface Invoice {
   period_label: string;
   amount_cents: number;
   currency: string;
-  status: 'DRAFT' | 'SENT' | 'PAID' | 'OVERDUE';
+  status: 'DRAFT' | 'SENT' | 'PAID' | 'OVERDUE' | 'CANCELLED';
   issued_at: string;
   due_at: string | null;
   notes: string | null;
