@@ -275,11 +275,53 @@ Key protections include:
 - **Staff-only exports** — CSV, Excel, and PDF exports are generated only when authorized users choose to export.
 - **No public student directory** — student data is not exposed as a public list.
 
-Organizations should still follow their own privacy policies and legal obligations, such as POPIA or GDPR where applicable.
+Organizations should still follow their own privacy policies and legal obligations.
+
+**POPIA** is South Africa’s *Protection of Personal Information Act*. It regulates how organizations collect, use, store, share, and delete personal information, and gives people rights over their data.
+
+**GDPR** is the European Union’s *General Data Protection Regulation*. It sets strict rules for handling personal data of people in the EU/EEA, including consent, security, breach notification, access, correction, and deletion rights.
+
+GeniusUp is designed to support these responsibilities through organization separation, role-based access, staff-controlled communication, secure student links, controlled exports, and evidence that is only visible to authorized staff. For formal compliance, your organization should still complete its own privacy assessment and, where needed, sign a data processing agreement with GeniusUp.
 
 ---
 
-## 9. Best practices for staff
+## 9. Questions your IT or technical team may ask
+
+### Where is student data hosted?
+
+GeniusUp runs on managed cloud infrastructure. We can confirm the current hosting region, subprocessors, and data-residency options during onboarding or security review.
+
+### Is data encrypted?
+
+Data is transmitted over HTTPS. Storage and backup encryption are handled by the managed cloud providers we use; detailed encryption and key-management information can be provided in a security review or data processing agreement.
+
+### Who inside our organization can see student data?
+
+Access is role-based. Coordinators see only students assigned to them. Organization administrators see data across their organization. Students use personal links rather than staff accounts.
+
+### Can we export or delete data?
+
+Authorized staff can export sections as CSV, Excel, or PDF. For full organization offboarding, bulk deletion, or retention requests, contact GeniusUp support so we can handle it under your agreement.
+
+### Do you keep audit logs?
+
+GeniusUp tracks key account and submission activity needed for operations and support. For formal audit requirements, we can review what activity evidence is available and how it can be provided.
+
+### What happens if there is a security incident?
+
+Report suspected incidents to GeniusUp support immediately. We follow our incident-response and contractual obligations, including breach-notification duties where applicable.
+
+### Can GeniusUp integrate with our systems?
+
+Standard exports are CSV, Excel, and PDF. API or deeper integration options can be discussed for larger deployments.
+
+### What should we prepare before rollout?
+
+Prepare your privacy notice, consent wording where required, coordinator assignments, student email list, reminder policy, and any institutional reporting requirements.
+
+---
+
+## 10. Best practices for staff
 
 - Do not share student submission links publicly.
 - Verify student emails before sending links.
@@ -291,7 +333,7 @@ Organizations should still follow their own privacy policies and legal obligatio
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 ### A student did not receive the link
 
@@ -318,6 +360,6 @@ Organizations should still follow their own privacy policies and legal obligatio
 
 ---
 
-## 11. Support
+## 12. Support
 
 For onboarding, training, or support, contact the GeniusUp team through your usual support channel.
