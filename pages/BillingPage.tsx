@@ -16,7 +16,7 @@ const R = (cents?: number) => (cents ?? 0) / 100;
 const CURRENCIES = ['ZAR', 'USD', 'NAD', 'EUR', 'GBP'];
 const SYM: Record<string, string> = { ZAR: 'R', USD: '$', NAD: 'N$', EUR: '€', GBP: '£' };
 const fmt = (cents: number, currency = 'ZAR') =>
-  `${SYM[currency] ?? currency} ${cents.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${SYM[currency] ?? currency} ${(cents / 100).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function monthlyTotal(org: OrgMatrixRow): number {
   return R(org.monthly_fee_cents) + R(org.per_student_fee_cents) * org.student_count;
@@ -74,10 +74,10 @@ function generateInvoicePdf(
   doc.text('AMOUNT', W - 56, y0 + 2, { align: 'right' });
 
   const rows: [string, string][] = [
-    ['Monthly platform subscription', fmt(R(org.monthly_fee_cents), currency)],
+    ['Monthly platform subscription', fmt(org.monthly_fee_cents ?? 0, currency)],
     [
       `Per-student licensing × ${org.student_count} students`,
-      fmt(R(org.per_student_fee_cents) * org.student_count, currency),
+      fmt((org.per_student_fee_cents ?? 0) * org.student_count, currency),
     ],
   ];
   let y = y0 + 30;
@@ -321,8 +321,8 @@ export const BillingPage: React.FC = () => {
               <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
                 <th className="px-6 py-3">Organization</th>
                 <th className="px-6 py-3">Students</th>
-                <th className="px-6 py-3">Monthly Fee (R)</th>
-                <th className="px-6 py-3">Per Student (R)</th>
+                <th className="px-6 py-3">Monthly Fee</th>
+                <th className="px-6 py-3">Per Student</th>
                 <th className="px-6 py-3">Monthly Total</th>
                 <th className="px-6 py-3 text-right">Actions</th>
               </tr>
@@ -337,13 +337,20 @@ export const BillingPage: React.FC = () => {
                   <tr key={org.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        {org.logo_url ? (
-                          <img src={org.logo_url} alt={org.name} className="h-9 w-9 rounded-lg object-contain border border-gray-100 bg-white" />
-                        ) : (
-                          <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm">
+                        <div className="relative h-9 w-9 shrink-0">
+                          <div className="absolute inset-0 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm">
                             {org.name.slice(0, 2).toUpperCase()}
                           </div>
-                        )}
+                          {org.logo_url && (
+                            <img
+                              src={org.logo_url}
+                              alt=""
+                              aria-hidden="true"
+                              className="absolute inset-0 h-full w-full rounded-lg object-contain border border-gray-100 bg-white"
+                              onError={(e) => e.currentTarget.remove()}
+                            />
+                          )}
+                        </div>
                         <div className="leading-tight">
                           <p className="text-sm font-bold text-gray-900">{org.name}</p>
                           <p className="text-xs text-gray-400">{org.slug}</p>
