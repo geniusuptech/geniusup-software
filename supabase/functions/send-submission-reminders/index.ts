@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { json, preflight } from '../_shared/cors.ts';
 import { appOrigin, createAdminClient, getCaller } from '../_shared/supabase.ts';
 

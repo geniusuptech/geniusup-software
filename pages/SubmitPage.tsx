@@ -226,6 +226,8 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
   };
 
   const org = context?.organization;
+  const semesterChoices = semesterOptions();
+  const semesterSelectValue = semesterChoices.includes(semester) ? semester : '__custom';
 
   return (
     <div className="min-h-screen bg-[#1E71B8] relative overflow-hidden flex items-center justify-center p-6">
@@ -393,19 +395,33 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
 
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Semester / term</label>
-                  <input
-                    value={semester}
-                    onChange={(e) => setSemester(e.target.value)}
-                    list="semester-options"
-                    placeholder="Choose a suggestion or type your own term"
+                  <select
+                    value={semesterSelectValue}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom') {
+                        setSemester('');
+                        window.setTimeout(() => document.getElementById('semester-custom-input')?.focus(), 0);
+                      } else {
+                        setSemester(e.target.value);
+                      }
+                    }}
                     className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:bg-white focus:border-[#1E71B8] outline-none"
-                  />
-                  <datalist id="semester-options">
-                    {semesterOptions().map((item) => (
-                      <option key={item} value={item} />
+                  >
+                    <option value="__custom">Other — type custom term</option>
+                    {semesterChoices.map((item) => (
+                      <option key={item} value={item}>{item}</option>
                     ))}
-                  </datalist>
-                  <p className="text-[11px] text-gray-400 px-1">Suggestions update each year — pick one or type your own term/period.</p>
+                  </select>
+                  {semesterSelectValue === '__custom' && (
+                    <input
+                      id="semester-custom-input"
+                      value={semester}
+                      onChange={(e) => setSemester(e.target.value)}
+                      placeholder="Type term e.g. Semester 1, 2027"
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1E71B8]/20 focus:bg-white focus:border-[#1E71B8] outline-none"
+                    />
+                  )}
+                  <p className="text-[11px] text-gray-400 px-1">Choose a suggested term or select Other to type your own. Suggestions update each year.</p>
                 </div>
 
                 <div className="space-y-2">
