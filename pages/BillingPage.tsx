@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, Download, FileText, Loader2, Receipt, Save } from 'lucide-react';
+import { Building2, Download, FileText, Loader2, Receipt, Save, X } from 'lucide-react';
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { ExportMenu } from '../components/common/ExportMenu';
@@ -157,6 +157,7 @@ export const BillingPage: React.FC = () => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [invoicingId, setInvoicingId] = useState<string | null>(null);
   const [invoiceStatusSavingId, setInvoiceStatusSavingId] = useState<string | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [currency, setCurrency] = useState('ZAR');
   const money = (c: number) => fmt(c, currency);
@@ -183,7 +184,7 @@ export const BillingPage: React.FC = () => {
       inv.invoice_number,
       orgNameById.get(inv.organization_id) ?? '—',
       inv.period_label,
-      money(inv.amount_cents),
+      fmt(inv.amount_cents, inv.currency || currency),
       inv.status,
       new Date(inv.issued_at).toLocaleDateString('en-ZA'),
     ]),
@@ -297,8 +298,15 @@ export const BillingPage: React.FC = () => {
     setInvoiceStatusSavingId(inv.id);
     const { error } = await supabase.from('invoices').update({ status }).eq('id', inv.id);
     setInvoiceStatusSavingId(null);
-    if (error) setAlert(`Could not update invoice: ${error.message}`);
-    else await loadInvoices();
+    if (error) {
+      setAlert(
+        error.message.includes('invoices_status_check')
+          ? 'Invoice status update failed. Run migration 20261231_invoice_cancelled_status.sql in Supabase to allow CANCELLED.'
+          : `Could not update invoice: ${error.message}`,
+      );
+    } else {
+      await loadInvoices();
+    }
   };
 
   const downloadInvoice = async (inv: Invoice) => {
@@ -496,55 +504,43 @@ export const BillingPage: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-hidden">
-            <table className="w-full text-left">
+            <table className="w-full text-left text-xs">
               <thead>
                 <tr className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-100 bg-gray-50/50">
-                  <th className="px-6 py-3">Invoice #</th>
-                  <th className="px-6 py-3">Organization</th>
-                  <th className="px-6 py-3">Period</th>
-                  <th className="px-6 py-3">Amount</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3">Issued</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-3 py-2">Invoice #</th>
+                  <th className="px-3 py-2">Organization</th>
+                  <th className="px-3 py-2">Period</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Issued</th>
+                  <th className="px-3 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
-                    <td className="px-6 py-4 text-sm font-bold text-gray-900">{inv.invoice_number}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{orgNameById.get(inv.organization_id) ?? '—'}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{inv.period_label}</td>
-                    <td className="px-6 py-4 text-sm font-black text-gray-900">{money(inv.amount_cents)}</td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${statusBadge(inv.status)}`}>
+                  <tr key={inv.id} onClick={() => setSelectedInvoice(inv)} className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer">
+                    <td className="px-3 py-2 font-bold text-gray-900">{inv.invoice_number}</td>
+                    <td className="px-3 py-2 text-gray-600">{orgNameById.get(inv.organization_id) ?? '—'}</td>
+                    <td className="px-3 py-2 text-gray-600">{inv.period_label}</td>
+                    <td className="px-3 py-2 font-black text-gray-900">{fmt(inv.amount_cents, inv.currency || currency)}</td>
+                    <td className="px-3 py-2">
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${statusBadge(inv.status)}`}>
                         {inv.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-xs font-semibold text-gray-500">
-                      {new Date(inv.issued_at).toLocaleDateString('en-ZA')}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <select
-                          value={inv.status}
-                          disabled={invoiceStatusSavingId === inv.id}
-                          onChange={(e) => void updateInvoiceStatus(inv, e.target.value as Invoice['status'])}
-                          className="px-2 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white disabled:opacity-50"
-                        >
-                          {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
+                    <td className="px-3 py-2 text-gray-500">{new Date(inv.issued_at).toLocaleDateString('en-ZA')}</td>
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => void downloadInvoice(inv)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100"
                         >
-                          <Download size={13} /> PDF
+                          <Download size={12} /> PDF
                         </button>
                         {inv.status !== 'CANCELLED' && (
                           <button
                             onClick={() => void updateInvoiceStatus(inv, 'CANCELLED')}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50"
+                            className="px-2 py-1 rounded-md text-[11px] font-bold text-red-600 border border-red-200 hover:bg-red-50"
                           >
                             Cancel
                           </button>
@@ -558,6 +554,81 @@ export const BillingPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {selectedInvoice && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setSelectedInvoice(null)}>
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Invoice</p>
+                <h3 className="text-lg font-black text-gray-900 mt-0.5">{selectedInvoice.invoice_number}</h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {orgNameById.get(selectedInvoice.organization_id) ?? 'Organization'} · {selectedInvoice.period_label}
+                </p>
+              </div>
+              <button onClick={() => setSelectedInvoice(null)} className="p-2 rounded-full bg-gray-100 hover:bg-gray-200" aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl bg-gray-50 p-3">
+                  <p className="text-[10px] font-black uppercase text-gray-400">Amount</p>
+                  <p className="font-black text-gray-900 mt-1">{fmt(selectedInvoice.amount_cents, selectedInvoice.currency || currency)}</p>
+                </div>
+                <div className="rounded-xl bg-gray-50 p-3">
+                  <p className="text-[10px] font-black uppercase text-gray-400">Issued</p>
+                  <p className="font-bold text-gray-900 mt-1">{new Date(selectedInvoice.issued_at).toLocaleDateString('en-ZA')}</p>
+                </div>
+                <div className="rounded-xl bg-gray-50 p-3">
+                  <p className="text-[10px] font-black uppercase text-gray-400">Status</p>
+                  <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${statusBadge(selectedInvoice.status)}`}>
+                    {selectedInvoice.status}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-gray-50 p-3">
+                  <p className="text-[10px] font-black uppercase text-gray-400">Currency</p>
+                  <p className="font-bold text-gray-900 mt-1">{selectedInvoice.currency}</p>
+                </div>
+              </div>
+              {selectedInvoice.notes && <p className="text-xs text-gray-500">{selectedInvoice.notes}</p>}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => void downloadInvoice(selectedInvoice)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  <Download size={14} /> Download PDF
+                </button>
+                <select
+                  value={selectedInvoice.status}
+                  disabled={invoiceStatusSavingId === selectedInvoice.id}
+                  onChange={(e) => {
+                    const next = e.target.value as Invoice['status'];
+                    setSelectedInvoice(null);
+                    void updateInvoiceStatus(selectedInvoice, next);
+                  }}
+                  className="px-2 py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white"
+                >
+                  {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                {selectedInvoice.status !== 'CANCELLED' && (
+                  <button
+                    onClick={() => {
+                      setSelectedInvoice(null);
+                      void updateInvoiceStatus(selectedInvoice, 'CANCELLED');
+                    }}
+                    className="px-3 py-2 rounded-lg text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50"
+                  >
+                    Cancel invoice
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
