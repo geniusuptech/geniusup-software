@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { resolveLoginBranding, useAuth, type OrgBranding } from '../services/authService';
+import { useAuth } from '../services/authService';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -28,19 +28,6 @@ export const LoginPage: React.FC = () => {
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [branding, setBranding] = useState<OrgBranding | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    resolveLoginBranding()
-      .then((org) => {
-        if (!cancelled) setBranding(org);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const validateEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
@@ -120,19 +107,11 @@ export const LoginPage: React.FC = () => {
                   transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
                   className="bg-white rounded-[2rem] px-10 py-8 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.4)]"
                 >
-                  {branding?.logo_url ? (
-                    <img
-                      src={branding.logo_url}
-                      alt={branding.name}
-                      className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
-                    />
-                  ) : (
-                    <img
-                      src="/logo.png"
-                      alt="GeniusUp"
-                      className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
-                    />
-                  )}
+                  <img
+                    src="/logo.png"
+                    alt="GeniusUp"
+                    className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
+                  />
                 </motion.div>
                 <motion.p
                   initial={{ opacity: 0 }}
@@ -140,7 +119,7 @@ export const LoginPage: React.FC = () => {
                   transition={{ delay: 0.7 }}
                   className="mt-8 text-sm font-semibold text-white/60 tracking-wide"
                 >
-                  {branding ? branding.name : 'Student wellness & performance tracking'}
+                  Student wellness &amp; performance tracking
                 </motion.p>
               </motion.div>
             </div>
@@ -161,22 +140,11 @@ export const LoginPage: React.FC = () => {
 
               {/* Mobile branding */}
               <div className="flex md:hidden flex-col items-center pb-6 relative z-10">
-                {branding?.logo_url ? (
-                  <img
-                    src={branding.logo_url}
-                    alt={branding.name}
-                    className="h-auto max-h-16 w-auto max-w-[220px] object-contain rounded-2xl bg-white px-4 py-2 shadow-sm border border-gray-100"
-                  />
-                ) : (
-                  <img
-                    src="/logo.png"
-                    alt="GeniusUp Logo"
-                    className="h-auto max-h-12 w-auto max-w-[200px] object-contain"
-                  />
-                )}
-                {branding && (
-                  <p className="mt-2 text-sm font-bold text-[#1E71B8]">{branding.name}</p>
-                )}
+                <img
+                  src="/logo.png"
+                  alt="GeniusUp Logo"
+                  className="h-auto max-h-12 w-auto max-w-[200px] object-contain"
+                />
               </div>
 
               <div className="relative z-10">

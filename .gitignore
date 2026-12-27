@@ -22,6 +22,9 @@ pw-install.log
 .env.development.local
 .env.test.local
 .env.production.local
+.env.functions
+supabase/dashboard-functions/
+supabase/.temp/
 
 # IDE and System Files
 .DS_Store

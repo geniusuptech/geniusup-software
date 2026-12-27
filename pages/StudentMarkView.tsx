@@ -64,7 +64,7 @@ export const StudentMarkView: React.FC<StudentMarkViewProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="bg-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-2 h-6 bg-blue-600 rounded-full" />
@@ -131,7 +131,7 @@ export const StudentMarkView: React.FC<StudentMarkViewProps> = ({
               {perf.subjects.length === 0 ? (
                 <p className="text-xs text-gray-400 mt-2">No marks submitted yet.</p>
               ) : (
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {perf.subjects
                     .filter((s) => s.mark > 0)
                     .map((subject) => {
