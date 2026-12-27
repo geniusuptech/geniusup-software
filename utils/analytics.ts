@@ -1,5 +1,9 @@
 import type { StudentWithCoordinator, SubmissionWithStudent } from '../types';
-import { buildStudentPerformance, type StudentPerformance } from './globalState';
+import {
+  buildStudentPerformanceFromSubmissions,
+  groupSubmissionsByStudent,
+  type StudentPerformance,
+} from './globalState';
 
 export type RiskBand = 'SAFE' | 'AT_RISK' | 'CRITICAL' | 'NO_DATA';
 
@@ -37,8 +41,8 @@ export const RISK_ORDER: RiskBand[] = ['SAFE', 'AT_RISK', 'CRITICAL', 'NO_DATA']
 
 export function riskBand(avg: number | null): RiskBand {
   if (avg === null || avg === undefined) return 'NO_DATA';
-  if (avg >= 70) return 'SAFE';
-  if (avg >= 50) return 'AT_RISK';
+  if (avg >= 50) return 'SAFE';
+  if (avg >= 40) return 'AT_RISK';
   return 'CRITICAL';
 }
 
@@ -60,8 +64,12 @@ export function buildPerfRows(
   students: StudentWithCoordinator[],
   submissions: SubmissionWithStudent[],
 ): PerfRow[] {
+  const submissionsByStudent = groupSubmissionsByStudent(submissions);
   return students.map((student) => {
-    const performance = buildStudentPerformance(student.id, submissions);
+    const performance = buildStudentPerformanceFromSubmissions(
+      student.id,
+      submissionsByStudent.get(student.id) ?? [],
+    );
     return { student, performance, risk: riskBand(performance.averageMark) };
   });
 }
@@ -118,6 +126,48 @@ export function cohortBreakdown(rows: PerfRow[]): CohortStat[] {
 
 function submissionAvg(mark: number | null): number | null {
   return mark;
+}
+
+export interface SubjectAggregate {
+  subject: string;
+  students: number;
+  avgMark: number | null;
+  latestAvg: number | null;
+}
+
+export function subjectBreakdown(rows: PerfRow[]): SubjectAggregate[] {
+  const map = new Map<string, { marks: number[]; latestMarks: number[] }>();
+  rows.forEach((row) => {
+    row.performance.subjects.forEach((subject) => {
+      if (!subject.subject || subject.mark <= 0) return;
+      const entry = map.get(subject.subject) ?? { marks: [], latestMarks: [] };
+      entry.marks.push(subject.mark);
+      if (subject.latest) entry.latestMarks.push(subject.mark);
+      map.set(subject.subject, entry);
+    });
+  });
+  const avg = (vals: number[]) =>
+    vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  return Array.from(map.entries())
+    .map(([subject, entry]) => ({
+      subject,
+      students: entry.marks.length,
+      avgMark: avg(entry.marks),
+      latestAvg: avg(entry.latestMarks),
+    }))
+    .sort((a, b) => (b.avgMark ?? -1) - (a.avgMark ?? -1));
+}
+
+export function wellnessAverage(rows: PerfRow[]): number | null {
+  const vals = rows
+    .map((r) => r.performance.latestWellnessRating)
+    .filter((v): v is number => v !== null && v !== undefined);
+  if (!vals.length) return null;
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+export function pendingCount(rows: PerfRow[]): number {
+  return rows.filter((r) => r.performance.totalSubmissions === 0).length;
 }
 
 export interface TrendPoint {

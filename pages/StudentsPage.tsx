@@ -25,8 +25,9 @@ import { StudentDetailModal } from '../components/common/StudentDetailModal';
 import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import {
-  buildStudentPerformance,
+  buildStudentPerformanceFromSubmissions,
   bulkCreateStudents,
+  groupSubmissionsByStudent,
   createStudent,
   deleteStudent,
   getGlobalCoordinators,
@@ -161,6 +162,8 @@ export const StudentsPage: React.FC = () => {
     return map;
   }, [submissions]);
 
+  const submissionsByStudent = useMemo(() => groupSubmissionsByStudent(submissions), [submissions]);
+
   const displayedStudents = useMemo(() => {
     const base = selectStudentsForCoordinatorOrAdmin(students, coordinators, profile!);
     const q = searchQuery.trim().toLowerCase();
@@ -186,17 +189,17 @@ export const StudentsPage: React.FC = () => {
     [displayedStudents, safePage],
   );
   const paginatedPerformance = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof buildStudentPerformance>>();
+    const map = new Map<string, ReturnType<typeof buildStudentPerformanceFromSubmissions>>();
     paginatedStudents.forEach((student) => {
-      map.set(student.id, buildStudentPerformance(student.id, submissions));
+      map.set(student.id, buildStudentPerformanceFromSubmissions(student.id, submissionsByStudent.get(student.id) ?? []));
     });
     return map;
-  }, [paginatedStudents, submissions]);
+  }, [paginatedStudents, submissionsByStudent]);
 
-  const studentExportRows = useMemo(() => {
+  const studentExportRows = () => {
     return displayedStudents.map((student) => {
       const latest = latestByStudent.get(student.id);
-      const performance = buildStudentPerformance(student.id, submissions);
+      const performance = buildStudentPerformanceFromSubmissions(student.id, submissionsByStudent.get(student.id) ?? []);
       const coordinator = student.coordinator
         ? `${student.coordinator.first_name} ${student.coordinator.last_name}`.trim()
         : 'Unassigned';
@@ -223,7 +226,7 @@ export const StudentsPage: React.FC = () => {
         status,
       ];
     });
-  }, [displayedStudents, latestByStudent, submissions]);
+  };
 
   const cohorts = useMemo(() => {
     const set = new Set<string>();
@@ -242,7 +245,7 @@ export const StudentsPage: React.FC = () => {
   const pendingCount = displayedStudents.length - submittedCount;
 
   const detailsPerformance = detailsStudent
-    ? buildStudentPerformance(detailsStudent.id, submissions)
+    ? buildStudentPerformanceFromSubmissions(detailsStudent.id, submissionsByStudent.get(detailsStudent.id) ?? [])
     : null;
   const detailsSubmissions = useMemo(
     () => (detailsStudent ? submissions.filter((s) => s.student_id === detailsStudent.id) : []),

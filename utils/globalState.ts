@@ -592,11 +592,22 @@ function extractMarks(submission: SubmissionWithStudent): {
   return { subjects, assessments, wellness };
 }
 
-export function buildStudentPerformance(
-  studentId: string,
+export function groupSubmissionsByStudent(
   submissions: SubmissionWithStudent[],
+): Map<string, SubmissionWithStudent[]> {
+  const map = new Map<string, SubmissionWithStudent[]>();
+  submissions.forEach((submission) => {
+    const list = map.get(submission.student_id) ?? [];
+    list.push(submission);
+    map.set(submission.student_id, list);
+  });
+  return map;
+}
+
+export function buildStudentPerformanceFromSubmissions(
+  studentId: string,
+  studentSubs: SubmissionWithStudent[],
 ): StudentPerformance {
-  const studentSubs = submissions.filter((s) => s.student_id === studentId);
   const ordered = studentSubs
     .slice()
     .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime());
@@ -643,6 +654,16 @@ export function buildStudentPerformance(
     averageMark,
     lastMarkDate: lastMarkDate ?? null,
   };
+}
+
+export function buildStudentPerformance(
+  studentId: string,
+  submissions: SubmissionWithStudent[],
+): StudentPerformance {
+  return buildStudentPerformanceFromSubmissions(
+    studentId,
+    submissions.filter((s) => s.student_id === studentId),
+  );
 }
 
 export function selectStudentsForCoordinatorOrAdmin(

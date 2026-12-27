@@ -14,7 +14,7 @@ interface ExportMenuProps {
   orgName?: string;
   orgLogoUrl?: string | null;
   headers: string[];
-  rows: ExportCell[][];
+  rows: ExportCell[][] | (() => ExportCell[][]);
   disabled?: boolean;
   orientation?: 'portrait' | 'landscape';
 }
@@ -34,9 +34,10 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (format: 'csv' | 'excel' | 'pdf') => {
-    if (disabled || rows.length === 0) return;
+    const resolvedRows = typeof rows === 'function' ? rows() : rows;
+    if (disabled || resolvedRows.length === 0) return;
     setBusy(format);
-    const options = { fileName, title, subtitle, orgName, orgLogoUrl, headers, rows, orientation };
+    const options = { fileName, title, subtitle, orgName, orgLogoUrl, headers, rows: resolvedRows, orientation };
     try {
       if (format === 'csv') exportRowsToCsv(options);
       else if (format === 'excel') exportRowsToExcel(options);
@@ -54,7 +55,7 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        disabled={disabled || rows.length === 0}
+        disabled={disabled || (typeof rows !== 'function' && rows.length === 0)}
         title={`Export ${title}`}
         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
       >

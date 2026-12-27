@@ -22,8 +22,9 @@ import { ExportMenu } from '../components/common/ExportMenu';
 import { useAuth } from '../services/authService';
 import { supabase } from '../services/supabase';
 import {
-  buildStudentPerformance,
+  buildStudentPerformanceFromSubmissions,
   getGlobalCoordinators,
+  groupSubmissionsByStudent,
   getGlobalStudents,
   getGlobalSubmissions,
   refreshCoordinators,
@@ -156,16 +157,18 @@ export const CoordinatorsPage: React.FC = () => {
     return map;
   }, [students]);
 
+  const submissionsByStudent = useMemo(() => groupSubmissionsByStudent(submissions), [submissions]);
+
   const performanceByStudent = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof buildStudentPerformance>>();
+    const map = new Map<string, ReturnType<typeof buildStudentPerformanceFromSubmissions>>();
     students.forEach((student) => {
-      map.set(student.id, buildStudentPerformance(student.id, submissions));
+      map.set(student.id, buildStudentPerformanceFromSubmissions(student.id, submissionsByStudent.get(student.id) ?? []));
     });
     return map;
-  }, [students, submissions]);
+  }, [students, submissionsByStudent]);
 
   const detailsPerformance = detailsStudent
-    ? performanceByStudent.get(detailsStudent.id) ?? buildStudentPerformance(detailsStudent.id, submissions)
+    ? performanceByStudent.get(detailsStudent.id) ?? buildStudentPerformanceFromSubmissions(detailsStudent.id, submissionsByStudent.get(detailsStudent.id) ?? [])
     : null;
   const detailsSubmissions = useMemo(
     () => (detailsStudent ? submissions.filter((s) => s.student_id === detailsStudent.id) : []),
