@@ -158,6 +158,14 @@ export const BillingPage: React.FC = () => {
   const [invoicingId, setInvoicingId] = useState<string | null>(null);
   const [invoiceStatusSavingId, setInvoiceStatusSavingId] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [invoiceDraft, setInvoiceDraft] = useState<{
+    invoice_number: string;
+    period_label: string;
+    amount: string;
+    currency: string;
+    notes: string;
+    status: Invoice['status'];
+  } | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [currency, setCurrency] = useState('ZAR');
   const money = (c: number) => fmt(c, currency);
@@ -325,6 +333,49 @@ export const BillingPage: React.FC = () => {
       inv.status,
       [[`Subscription invoice — ${inv.period_label}`, fmt(inv.amount_cents, invCurrency)]],
     );
+  };
+
+  const saveInvoiceEdits = async () => {
+    if (!selectedInvoice || !invoiceDraft) return;
+    const invoice_number = invoiceDraft.invoice_number.trim();
+    const period_label = invoiceDraft.period_label.trim();
+    const amount_cents = Math.round(Number(invoiceDraft.amount || 0) * 100);
+    if (!invoice_number || !period_label || !Number.isFinite(amount_cents) || amount_cents < 0) {
+      setAlert('Invoice number, period and a valid amount are required.');
+      return;
+    }
+    setInvoiceStatusSavingId(selectedInvoice.id);
+    const { error } = await supabase.from('invoices').update({
+      invoice_number,
+      period_label,
+      amount_cents,
+      currency: invoiceDraft.currency,
+      notes: invoiceDraft.notes.trim() || null,
+      status: invoiceDraft.status,
+    }).eq('id', selectedInvoice.id);
+    setInvoiceStatusSavingId(null);
+    if (error) setAlert(`Could not update invoice: ${error.message}`);
+    else {
+      setAlert(null);
+      await loadInvoices();
+      setSelectedInvoice(null);
+      setInvoiceDraft(null);
+    }
+  };
+
+  const deleteInvoice = async () => {
+    if (!selectedInvoice) return;
+    if (!window.confirm(`Delete invoice ${selectedInvoice.invoice_number}? This cannot be undone.`)) return;
+    setInvoiceStatusSavingId(selectedInvoice.id);
+    const { error } = await supabase.from('invoices').delete().eq('id', selectedInvoice.id);
+    setInvoiceStatusSavingId(null);
+    if (error) setAlert(`Could not delete invoice: ${error.message}`);
+    else {
+      setAlert(null);
+      await loadInvoices();
+      setSelectedInvoice(null);
+      setInvoiceDraft(null);
+    }
   };
 
   const statusBadge = (s: Invoice['status']) => {
@@ -518,7 +569,17 @@ export const BillingPage: React.FC = () => {
               </thead>
               <tbody>
                 {invoices.map((inv) => (
-                  <tr key={inv.id} onClick={() => setSelectedInvoice(inv)} className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer">
+                  <tr key={inv.id} onClick={() => {
+                    setSelectedInvoice(inv);
+                    setInvoiceDraft({
+                      invoice_number: inv.invoice_number,
+                      period_label: inv.period_label,
+                      amount: String(R(inv.amount_cents)),
+                      currency: inv.currency || 'ZAR',
+                      notes: inv.notes ?? '',
+                      status: inv.status,
+                    });
+                  }} className="border-b border-gray-50 last:border-0 hover:bg-blue-50/40 cursor-pointer">
                     <td className="px-3 py-2 font-bold text-gray-900">{inv.invoice_number}</td>
                     <td className="px-3 py-2 text-gray-600">{orgNameById.get(inv.organization_id) ?? '—'}</td>
                     <td className="px-3 py-2 text-gray-600">{inv.period_label}</td>
@@ -531,6 +592,16 @@ export const BillingPage: React.FC = () => {
                     <td className="px-3 py-2 text-gray-500">{new Date(inv.issued_at).toLocaleDateString('en-ZA')}</td>
                     <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
+                        <select
+                          value={inv.status}
+                          disabled={invoiceStatusSavingId === inv.id}
+                          onChange={(e) => void updateInvoiceStatus(inv, e.target.value as Invoice['status'])}
+                          className="px-1.5 py-1 rounded-md border border-gray-200 text-[11px] font-bold text-gray-700 bg-white disabled:opacity-50"
+                        >
+                          {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
                         <button
                           onClick={() => void downloadInvoice(inv)}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100"
@@ -572,58 +643,87 @@ export const BillingPage: React.FC = () => {
             </div>
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-black uppercase text-gray-400">Amount</p>
-                  <p className="font-black text-gray-900 mt-1">{fmt(selectedInvoice.amount_cents, selectedInvoice.currency || currency)}</p>
-                </div>
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-black uppercase text-gray-400">Issued</p>
-                  <p className="font-bold text-gray-900 mt-1">{new Date(selectedInvoice.issued_at).toLocaleDateString('en-ZA')}</p>
-                </div>
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-black uppercase text-gray-400">Status</p>
-                  <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${statusBadge(selectedInvoice.status)}`}>
-                    {selectedInvoice.status}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-black uppercase text-gray-400">Currency</p>
-                  <p className="font-bold text-gray-900 mt-1">{selectedInvoice.currency}</p>
-                </div>
+                <label className="block">
+                  <span className="text-[10px] font-black uppercase text-gray-400">Invoice #</span>
+                  <input
+                    value={invoiceDraft?.invoice_number ?? ''}
+                    onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, invoice_number: e.target.value } : d))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-900"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] font-black uppercase text-gray-400">Period</span>
+                  <input
+                    value={invoiceDraft?.period_label ?? ''}
+                    onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, period_label: e.target.value } : d))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-900"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] font-black uppercase text-gray-400">Amount</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={invoiceDraft?.amount ?? ''}
+                    onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, amount: e.target.value } : d))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-900"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] font-black uppercase text-gray-400">Currency</span>
+                  <select
+                    value={invoiceDraft?.currency ?? 'ZAR'}
+                    onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, currency: e.target.value } : d))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-900 bg-white"
+                  >
+                    {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                <label className="block col-span-2">
+                  <span className="text-[10px] font-black uppercase text-gray-400">Status</span>
+                  <select
+                    value={invoiceDraft?.status ?? selectedInvoice.status}
+                    onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, status: e.target.value as Invoice['status'] } : d))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold text-gray-900 bg-white"
+                  >
+                    {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
-              {selectedInvoice.notes && <p className="text-xs text-gray-500">{selectedInvoice.notes}</p>}
+              <label className="block">
+                <span className="text-[10px] font-black uppercase text-gray-400">Notes</span>
+                <textarea
+                  value={invoiceDraft?.notes ?? ''}
+                  onChange={(e) => setInvoiceDraft((d) => (d ? { ...d, notes: e.target.value } : d))}
+                  rows={3}
+                  className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-800"
+                />
+              </label>
               <div className="flex flex-wrap items-center gap-2">
                 <button
+                  onClick={() => void saveInvoiceEdits()}
+                  disabled={invoiceStatusSavingId === selectedInvoice.id}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {invoiceStatusSavingId === selectedInvoice.id ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  Save changes
+                </button>
+                <button
                   onClick={() => void downloadInvoice(selectedInvoice)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50"
                 >
                   <Download size={14} /> Download PDF
                 </button>
-                <select
-                  value={selectedInvoice.status}
+                <button
+                  onClick={() => void deleteInvoice()}
                   disabled={invoiceStatusSavingId === selectedInvoice.id}
-                  onChange={(e) => {
-                    const next = e.target.value as Invoice['status'];
-                    setSelectedInvoice(null);
-                    void updateInvoiceStatus(selectedInvoice, next);
-                  }}
-                  className="px-2 py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white"
+                  className="px-3 py-2 rounded-lg text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50 disabled:opacity-50"
                 >
-                  {(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED'] as Invoice['status'][]).map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                {selectedInvoice.status !== 'CANCELLED' && (
-                  <button
-                    onClick={() => {
-                      setSelectedInvoice(null);
-                      void updateInvoiceStatus(selectedInvoice, 'CANCELLED');
-                    }}
-                    className="px-3 py-2 rounded-lg text-xs font-bold text-red-600 border border-red-200 hover:bg-red-50"
-                  >
-                    Cancel invoice
-                  </button>
-                )}
+                  Delete invoice
+                </button>
               </div>
             </div>
           </div>
