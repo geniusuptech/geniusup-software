@@ -19,6 +19,24 @@ const SYM: Record<string, string> = { ZAR: 'R', USD: '$', NAD: 'N$', EUR: '€',
 const fmt = (cents: number, currency = 'ZAR') =>
   `${SYM[currency] ?? currency} ${(cents / 100).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+async function logoBox(dataUrl: string, maxSize = 64): Promise<{ w: number; h: number } | null> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const ratio = img.naturalHeight / img.naturalWidth || 1;
+    let w = maxSize;
+    let h = maxSize * ratio;
+    if (h > maxSize) {
+      h = maxSize;
+      w = maxSize / ratio;
+    }
+    return { w, h };
+  } catch {
+    return null;
+  }
+}
+
 function monthlyTotal(org: OrgMatrixRow): number {
   return R(org.monthly_fee_cents) + R(org.per_student_fee_cents) * org.student_count;
 }
@@ -53,12 +71,16 @@ async function generateInvoicePdf(
   doc.rect(0, 0, W, 150, 'F');
 
   let textX = 48;
+  let headerLogo: { w: number; h: number } | null = null;
   if (geniusLogo) {
-    try {
-      doc.addImage(geniusLogo, imageFormat(geniusLogo), 42, 18, 62, 62);
-      textX = 122;
-    } catch {
-      textX = 48;
+    headerLogo = await logoBox(geniusLogo, 64);
+    if (headerLogo) {
+      try {
+        doc.addImage(geniusLogo, imageFormat(geniusLogo), 42, 16, headerLogo.w, headerLogo.h);
+        textX = 42 + headerLogo.w + 18;
+      } catch {
+        textX = 48;
+      }
     }
   }
   doc.setTextColor(255, 255, 255);
@@ -166,7 +188,8 @@ async function generateInvoicePdf(
   const startX = (W - (geniusLogo ? logoSize + gap + footerWidth : footerWidth)) / 2;
   if (geniusLogo) {
     try {
-      doc.addImage(geniusLogo, imageFormat(geniusLogo), startX, footerY + 8, logoSize, logoSize);
+      const ratio = headerLogo ? headerLogo.w / headerLogo.h : 1;
+      doc.addImage(geniusLogo, imageFormat(geniusLogo), startX, footerY + 8, logoSize * ratio, logoSize);
     } catch {
       // text-only footer
     }
