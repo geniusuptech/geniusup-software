@@ -37,70 +37,81 @@ async function generateInvoicePdf(
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const BLUE: [number, number, number] = [30, 113, 184];
-  const GREY: [number, number, number] = [90, 90, 90];
-  const INK: [number, number, number] = [15, 23, 42];
+  const DARK: [number, number, number] = [15, 23, 42];
+  const GREY: [number, number, number] = [100, 116, 139];
+  const LIGHT: [number, number, number] = [248, 250, 252];
+  const BORDER: [number, number, number] = [226, 232, 240];
+  const statusColors: Record<Invoice['status'], { fill: [number, number, number]; text: [number, number, number] }> = {
+    DRAFT: { fill: [100, 116, 139], text: [255, 255, 255] },
+    SENT: { fill: [37, 99, 235], text: [255, 255, 255] },
+    PAID: { fill: [22, 163, 74], text: [255, 255, 255] },
+    OVERDUE: { fill: [220, 38, 38], text: [255, 255, 255] },
+    CANCELLED: { fill: [225, 29, 72], text: [255, 255, 255] },
+  };
 
   doc.setFillColor(...BLUE);
-  doc.rect(0, 0, W, 128, 'F');
+  doc.rect(0, 0, W, 150, 'F');
 
   let textX = 48;
   if (geniusLogo) {
     try {
-      doc.addImage(geniusLogo, imageFormat(geniusLogo), 42, 18, 58, 58);
-      textX = 112;
+      doc.addImage(geniusLogo, imageFormat(geniusLogo), 42, 18, 62, 62);
+      textX = 122;
     } catch {
       textX = 48;
     }
   }
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18);
-  doc.text('Student Wellness & Performance Platform', textX, 46);
+  doc.setFontSize(16);
+  doc.text('Student Wellness & Performance Platform', textX, 52);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('GeniusUp Billing & Invoicing', textX, 64);
-  doc.setFontSize(24);
-  doc.text('INVOICE', W - 48, 44, { align: 'right' });
+  doc.text('GeniusUp Billing & Invoicing', textX, 70);
+  doc.setFontSize(26);
+  doc.text('INVOICE', W - 48, 50, { align: 'right' });
   doc.setFontSize(10);
-  doc.text(invoiceNumber, W - 48, 62, { align: 'right' });
+  doc.text(invoiceNumber, W - 48, 68, { align: 'right' });
   doc.setFontSize(10);
-  doc.text(org.name, W - 48, 80, { align: 'right' });
+  doc.text(org.name, W - 48, 88, { align: 'right' });
   doc.setFontSize(9);
   doc.setTextColor(226, 232, 240);
-  doc.text(periodLabel, W - 48, 96, { align: 'right' });
+  doc.text(periodLabel, W - 48, 104, { align: 'right' });
 
   const statusLabel = status.replace('_', ' ');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  const statusWidth = doc.getTextWidth(statusLabel.toUpperCase()) + 18;
+  const statusWidth = doc.getTextWidth(statusLabel.toUpperCase()) + 20;
   const statusX = W - 48 - statusWidth;
-  doc.setFillColor(255, 255, 255);
-  doc.rect(statusX, 104, statusWidth, 18, 'F');
-  doc.setTextColor(...BLUE);
-  doc.text(statusLabel.toUpperCase(), statusX + 9, 117);
+  const statusColor = statusColors[status] ?? statusColors.SENT;
+  doc.setFillColor(...statusColor.fill);
+  doc.rect(statusX, 116, statusWidth, 20, 'F');
+  doc.setTextColor(...statusColor.text);
+  doc.text(statusLabel.toUpperCase(), statusX + 10, 129);
 
-  doc.setTextColor(...INK);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text('BILL TO', 48, 178);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(12);
-  doc.text(org.name, 48, 196);
-  doc.setFontSize(10);
-  doc.setTextColor(...GREY);
-  doc.text(`Slug: ${org.slug}`, 48, 212);
-  doc.text(`Period: ${periodLabel}`, 48, 226);
-  doc.text(`Status: ${statusLabel.toUpperCase()}`, 48, 240);
-  doc.text(`Issued: ${new Date().toLocaleDateString('en-ZA')}`, 48, 254);
-
-  const y0 = 292;
-  doc.setFillColor(245, 247, 250);
-  doc.rect(48, y0 - 14, W - 96, 22, 'F');
   doc.setTextColor(...GREY);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
-  doc.text('DESCRIPTION', 56, y0 + 2);
-  doc.text('AMOUNT', W - 56, y0 + 2, { align: 'right' });
+  doc.text('BILL TO', 48, 196);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(...DARK);
+  doc.setFontSize(14);
+  doc.text(org.name, 48, 214);
+  doc.setFontSize(10);
+  doc.setTextColor(...GREY);
+  doc.text(`Organization slug: ${org.slug}`, 48, 230);
+  doc.text(`Billing period: ${periodLabel}`, 48, 244);
+  doc.text(`Issued: ${new Date().toLocaleDateString('en-ZA')}`, 48, 258);
+  doc.text(`Currency: ${currency}`, 48, 272);
+
+  const y0 = 316;
+  doc.setFillColor(...BLUE);
+  doc.rect(48, y0 - 16, W - 96, 24, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'bold');
+  doc.text('DESCRIPTION', 58, y0 + 1);
+  doc.text('AMOUNT', W - 58, y0 + 1, { align: 'right' });
 
   const rows: [string, string][] = customRows ?? [
     ['Monthly platform subscription', fmt(org.monthly_fee_cents ?? 0, currency)],
@@ -109,34 +120,49 @@ async function generateInvoicePdf(
       fmt((org.per_student_fee_cents ?? 0) * org.student_count, currency),
     ],
   ];
-  let y = y0 + 30;
+  let y = y0 + 26;
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(...INK);
   doc.setFontSize(10);
-  rows.forEach(([label, amount]) => {
-    doc.text(label, 56, y);
-    doc.text(amount, W - 56, y, { align: 'right' });
-    y += 20;
+  rows.forEach(([label, amount], index) => {
+    if (index % 2 === 1) {
+      doc.setFillColor(...LIGHT);
+      doc.rect(48, y - 12, W - 96, 20, 'F');
+    }
+    doc.setTextColor(...DARK);
+    doc.text(label, 58, y);
+    doc.text(amount, W - 58, y, { align: 'right' });
+    y += 22;
   });
 
-  doc.setDrawColor(220, 224, 230);
-  doc.line(48, y + 6, W - 48, y + 6);
+  const totalY = y + 12;
+  doc.setDrawColor(...BORDER);
+  doc.line(48, totalY - 6, W - 48, totalY - 6);
+  const boxX = W - 260;
+  doc.setFillColor(...LIGHT);
+  doc.rect(boxX, totalY, 212, 54, 'F');
+  doc.setDrawColor(...BORDER);
+  doc.rect(boxX, totalY, 212, 54, 'S');
+  doc.setTextColor(...GREY);
+  doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.text('TOTAL DUE', boxX + 14, totalY + 20);
   doc.setTextColor(...BLUE);
-  doc.text('TOTAL DUE', 56, y + 28);
-  doc.text(fmt(amountCents, currency), W - 56, y + 28, { align: 'right' });
+  doc.setFontSize(16);
+  doc.text(fmt(amountCents, currency), boxX + 198, totalY + 24, { align: 'right' });
+  doc.setTextColor(...GREY);
+  doc.setFontSize(8);
+  doc.text('Please reference the invoice number when making payment.', 58, totalY + 34);
 
-  const footerY = H - 54;
-  doc.setDrawColor(226, 232, 240);
+  const footerY = H - 52;
+  doc.setDrawColor(...BORDER);
   doc.line(48, footerY, W - 48, footerY);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
   const footerText = 'Powered by GeniusUp · Student Wellness & Performance Platform';
   const footerWidth = doc.getTextWidth(footerText);
-  const logoSize = 14;
-  const gap = 7;
+  const logoSize = 15;
+  const gap = 8;
   const startX = (W - (geniusLogo ? logoSize + gap + footerWidth : footerWidth)) / 2;
   if (geniusLogo) {
     try {
