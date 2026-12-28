@@ -32,10 +32,7 @@ async function generateInvoicePdf(
   status: Invoice['status'] = 'SENT',
   customRows?: [string, string][],
 ) {
-  const [orgLogo, geniusLogo] = await Promise.all([
-    loadImageDataUrl(org.logo_url),
-    loadImageDataUrl(`${window.location.origin}/logo.png`),
-  ]);
+  const geniusLogo = await loadImageDataUrl(`${window.location.origin}/logo.png`);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -47,26 +44,30 @@ async function generateInvoicePdf(
   doc.rect(0, 0, W, 128, 'F');
 
   let textX = 48;
-  if (orgLogo) {
+  if (geniusLogo) {
     try {
-      doc.addImage(orgLogo, imageFormat(orgLogo), 42, 22, 52, 52);
-      textX = 106;
+      doc.addImage(geniusLogo, imageFormat(geniusLogo), 42, 18, 58, 58);
+      textX = 112;
     } catch {
       textX = 48;
     }
   }
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(20);
-  doc.text('GENIUSUP', textX, 44);
+  doc.setFontSize(18);
+  doc.text('Student Wellness & Performance Platform', textX, 46);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Student Wellness & Performance Platform', textX, 62);
+  doc.text('GeniusUp Billing & Invoicing', textX, 64);
   doc.setFontSize(24);
   doc.text('INVOICE', W - 48, 44, { align: 'right' });
   doc.setFontSize(10);
   doc.text(invoiceNumber, W - 48, 62, { align: 'right' });
-  doc.text(`${org.name} · ${periodLabel}`, W - 48, 78, { align: 'right' });
+  doc.setFontSize(10);
+  doc.text(org.name, W - 48, 80, { align: 'right' });
+  doc.setFontSize(9);
+  doc.setTextColor(226, 232, 240);
+  doc.text(periodLabel, W - 48, 96, { align: 'right' });
 
   const statusLabel = status.replace('_', ' ');
   doc.setFont('helvetica', 'bold');
@@ -74,9 +75,9 @@ async function generateInvoicePdf(
   const statusWidth = doc.getTextWidth(statusLabel.toUpperCase()) + 18;
   const statusX = W - 48 - statusWidth;
   doc.setFillColor(255, 255, 255);
-  doc.rect(statusX, 88, statusWidth, 18, 'F');
+  doc.rect(statusX, 104, statusWidth, 18, 'F');
   doc.setTextColor(...BLUE);
-  doc.text(statusLabel.toUpperCase(), statusX + 9, 101);
+  doc.text(statusLabel.toUpperCase(), statusX + 9, 117);
 
   doc.setTextColor(...INK);
   doc.setFontSize(10);
