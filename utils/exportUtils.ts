@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 
-export const PLATFORM_BRANDING = 'Generated with GeniusUp Platform';
+export const PLATFORM_BRANDING = 'Generated with GeniusOS Platform';
 
 export const exportToExcel = (sheets: { name: string; data: any[][] }[], baseFileName: string) => {
   const workbook = XLSX.utils.book_new();
@@ -15,6 +15,6 @@ export const exportToExcel = (sheets: { name: string; data: any[][] }[], baseFil
     XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name);
   });
 
-  const fileName = `GeniusUp_${baseFileName}.xlsx`;
+  const fileName = `GeniusOS_${baseFileName}.xlsx`;
   XLSX.writeFile(workbook, fileName);
 };

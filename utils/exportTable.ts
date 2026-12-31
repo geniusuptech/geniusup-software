@@ -31,7 +31,7 @@ function metaRows(options: ExportTableOptions): ExportCell[][] {
   return [
     [options.title],
     ...(options.subtitle ? [[options.subtitle]] : []),
-    ['Organization', options.orgName || 'GeniusUp Platform'],
+    ['Organization', options.orgName || 'GeniusOS Platform'],
     ['Generated', generatedAt()],
     [],
   ];
@@ -40,7 +40,7 @@ function metaRows(options: ExportTableOptions): ExportCell[][] {
 function footerRows(options: ExportTableOptions): ExportCell[][] {
   return [
     [],
-    [`Powered by GeniusUp${options.orgName ? ` · ${options.orgName}` : ''}`],
+    [`Powered by GeniusOS${options.orgName ? ` · ${options.orgName}` : ''}`],
   ];
 }
 
@@ -109,7 +109,7 @@ function drawFooter(doc: jsPDF, geniusLogo?: string | null): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const logoSize = 18;
   const gap = 8;
-  const text = 'Powered by GeniusUp';
+  const text = 'Powered by GeniusOS';
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
@@ -149,7 +149,7 @@ export async function exportRowsToPdf(options: ExportTableOptions): Promise<void
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
-  doc.text(options.orgName || 'GeniusUp Platform', textX, 38);
+  doc.text(options.orgName || 'GeniusOS Platform', textX, 38);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.text(options.title, textX, 58);

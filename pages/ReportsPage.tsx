@@ -257,7 +257,7 @@ export const ReportsPage: React.FC = () => {
 
   const handleExport = () => {
     const summary = [
-      ['GeniusUp Performance Report'],
+      ['GeniusOS Performance Report'],
       ['Generated', new Date().toLocaleString()],
       ['Scope', profile?.role === 'COORDINATOR' ? 'My students' : 'Organization'],
       [],
@@ -458,7 +458,7 @@ export const ReportsPage: React.FC = () => {
                       <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F7" />
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
-                      <Tooltip {...chartTooltip} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Avg score']} />
+                      <Tooltip {...chartTooltip} formatter={(value: number | undefined) => [`${(value ?? 0).toFixed(1)}%`, 'Avg score']} />
                       <Area type="monotone" dataKey="avg" stroke="#1E71B8" strokeWidth={3} fill="url(#scoreFill)" name="Avg score" />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -542,7 +542,7 @@ export const ReportsPage: React.FC = () => {
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F7" vertical={false} />
                     <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} interval={0} angle={-18} textAnchor="end" height={55} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
-                    <Tooltip {...chartTooltip} formatter={(value: number, name: string) => [`${value.toFixed(1)}${name === 'avg' ? '%' : ''}`, name === 'avg' ? 'Avg score' : name === 'success' ? 'Success' : 'Students']} />
+                    <Tooltip {...chartTooltip} formatter={(value: number | undefined, name: string) => [`${(value ?? 0).toFixed(1)}${name === 'avg' ? '%' : ''}`, name === 'avg' ? 'Avg score' : name === 'success' ? 'Success' : 'Students']} />
                     <Bar dataKey="avg" name="avg" fill="#1E71B8" radius={[6, 6, 0, 0]} />
                     <Bar dataKey="success" name="success" fill="#22C55E" radius={[6, 6, 0, 0]} />
                   </BarChart>

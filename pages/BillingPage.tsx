@@ -89,7 +89,7 @@ async function generateInvoicePdf(
   doc.text('Student Wellness & Performance Platform', textX, 52);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('GeniusUp Billing & Invoicing', textX, 70);
+  doc.text('GeniusOS Billing & Invoicing', textX, 70);
   doc.setFontSize(26);
   doc.text('INVOICE', W - 48, 50, { align: 'right' });
   doc.setFontSize(10);
@@ -181,7 +181,7 @@ async function generateInvoicePdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
-  const footerText = 'Powered by GeniusUp · Student Wellness & Performance Platform';
+  const footerText = 'Powered by GeniusOS · Student Wellness & Performance Platform';
   const footerWidth = doc.getTextWidth(footerText);
   const logoSize = 15;
   const gap = 8;
@@ -195,7 +195,7 @@ async function generateInvoicePdf(
     }
   }
   doc.text(footerText, startX + (geniusLogo ? logoSize + gap : 0), footerY + 20);
-  doc.text('Thank you for partnering with GeniusUp.', W / 2, H - 18, { align: 'center' });
+  doc.text('Thank you for partnering with GeniusOS.', W / 2, H - 18, { align: 'center' });
 
   doc.save(`${invoiceNumber}-${org.slug}.pdf`);
 }
@@ -484,7 +484,7 @@ export const BillingPage: React.FC = () => {
             title="Organization Pricing"
             subtitle="Billing pricing across organizations"
             fileName="billing-pricing"
-            orgName="GeniusUp Platform"
+            orgName="GeniusOS Platform"
             headers={['Organization', 'Students', 'Monthly Fee', 'Per Student', 'Monthly Total']}
             rows={pricingExportRows}
             disabled={organizations.length === 0}
@@ -593,7 +593,7 @@ export const BillingPage: React.FC = () => {
             title="Invoice History"
             subtitle="Generated invoices across organizations"
             fileName="billing-invoices"
-            orgName="GeniusUp Platform"
+            orgName="GeniusOS Platform"
             headers={['Invoice #', 'Organization', 'Period', 'Amount', 'Status', 'Issued']}
             rows={invoiceExportRows}
             disabled={invoices.length === 0}

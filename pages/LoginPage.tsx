@@ -133,7 +133,7 @@ export const LoginPage: React.FC = () => {
                 >
                   <img
                     src="/logo.png"
-                    alt="GeniusUp"
+                    alt="GeniusOS"
                     className="h-auto max-h-28 w-auto max-w-[280px] object-contain"
                   />
                 </motion.div>
@@ -166,7 +166,7 @@ export const LoginPage: React.FC = () => {
               <div className="flex md:hidden flex-col items-center pb-6 relative z-10">
                 <img
                   src="/logo.png"
-                  alt="GeniusUp Logo"
+                  alt="GeniusOS Logo"
                   className="h-auto max-h-12 w-auto max-w-[200px] object-contain"
                 />
               </div>
@@ -330,7 +330,7 @@ export const LoginPage: React.FC = () => {
                   transition={{ delay: 0.9 }}
                   className="text-center text-[11px] text-gray-400 mt-8"
                 >
-                  © 2026 GeniusUp Platform · Secure access for administrators & coordinators
+                  © 2026 GeniusOS Platform · Secure access for administrators & coordinators
                 </motion.p>
               </div>
             </div>

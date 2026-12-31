@@ -1,4 +1,4 @@
-# GeniusUp Dashboard - Routing Structure
+# GeniusOS Dashboard - Routing Structure
 
 ## Overview
 

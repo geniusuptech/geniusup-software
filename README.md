@@ -1,6 +1,16 @@
-# GeniusUp Dashboard
+# GeniusOS Dashboard
 
-Multi-tenant React dashboard with Supabase auth, RLS-scoped data, role-gated org-admin/coordinator views, and passwordless student submission links.
+**GeniusOS** is the operating system for student-support organizations. It gives universities, colleges, foundations, and nonprofits one place to run student wellbeing and academic-progress programs: invite students with private submission links, collect marks, assessments, wellness ratings, notes, and evidence, then turn that activity into live dashboards, risk signals, cohort reports, and exports for leadership and funders.
+
+The dashboard is a multi-tenant React + Vite app backed by Supabase auth, Postgres, Row Level Security, realtime updates, storage, and Edge Functions. Organizations are isolated by tenant, staff access is role-gated, and students never need staff accounts.
+
+## What GeniusOS does
+
+- **Student submissions** — students use personal links to submit subject marks, weighted assessments, dates, wellness ratings, notes, and proof files.
+- **Staff oversight** — organization admins and coordinators review submissions, missing work, reminders, student history, evidence, and performance trends.
+- **Reporting** — built-in dashboards and reports cover averages, weekly trends, cohorts, subjects, wellness, risk, and submission activity, with CSV/Excel/PDF export.
+- **Account management** — super admins can manage organizations, organization admins, and super admin accounts; admins can manage students, coordinators, links, and reminders.
+- **Secure by design** — Supabase RLS scopes every tenant table, privileged account actions run through service-role Edge Functions, and credential/reset emails are sent through Resend.
 
 ## Stack
 

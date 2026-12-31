@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
       email: profile.email,
       tempPassword,
       loginUrl,
-      organizationName: organization?.name ?? 'GeniusUp',
+      organizationName: organization?.name ?? 'GeniusOS',
       logoUrl: organization?.logo_url ?? null,
       platformLogoUrl: `${origin}/logo.png`,
       kind: 'reset',

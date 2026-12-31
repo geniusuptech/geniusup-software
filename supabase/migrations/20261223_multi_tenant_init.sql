@@ -1,5 +1,5 @@
 -- ============================================================================
--- GeniusUp multi-tenant initialization
+-- GeniusOS multi-tenant initialization
 -- Tenant isolation on every table via RLS + JWT/profile role helpers.
 -- ============================================================================
 

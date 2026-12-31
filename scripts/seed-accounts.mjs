@@ -1,4 +1,4 @@
-// Seed production accounts for the GeniusUp dashboard.
+// Seed production accounts for the GeniusOS dashboard.
 //
 // Creates auth users + profiles directly via the Supabase Admin API.
 // Requires the service-role key — never commit it.
@@ -35,7 +35,7 @@ const ORG_ADMIN_EMAIL = (process.env.SUPABASE_ORG_ADMIN_EMAIL ?? 'admin@geniusup
 const ORG_ADMIN_PASSWORD = process.env.SUPABASE_ORG_ADMIN_PASSWORD ?? tempPassword();
 const COORDINATOR_EMAIL = (process.env.SUPABASE_COORDINATOR_EMAIL ?? 'coordinator@geniusup.co.za').toLowerCase();
 const COORDINATOR_PASSWORD = process.env.SUPABASE_COORDINATOR_PASSWORD ?? tempPassword();
-const ORG_NAME = process.env.DEMO_ORG_NAME ?? 'GeniusUp Demo';
+const ORG_NAME = process.env.DEMO_ORG_NAME ?? 'GeniusOS Demo';
 const ORG_SLUG = (process.env.DEMO_ORG_SLUG ?? 'geniusup-demo').toLowerCase();
 
 async function upsertProfile(profile) {

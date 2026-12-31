@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="bg-white rounded-2xl px-4 py-3 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)] flex items-center justify-center">
           <img
             src="/logo.png"
-            alt="GeniusUp"
+            alt="GeniusOS"
             className="h-9 w-auto max-w-full object-contain"
             onError={(e) => {
               e.currentTarget.style.display = 'none';
@@ -170,7 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span>Sign Out</span>
         </button>
         <p className="text-center text-[9px] text-white/30 mt-3 tracking-wide">
-          Powered by GeniusUp Platform
+          Powered by GeniusOS Platform
         </p>
       </div>
     </div>

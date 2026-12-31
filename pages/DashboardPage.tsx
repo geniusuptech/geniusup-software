@@ -184,7 +184,7 @@ export const DashboardPage: React.FC<{ onNavigate: (page: PageID) => void }> = (
 
   const handleExport = () => {
     const summary = [
-      ['GeniusUp Performance Report'],
+      ['GeniusOS Performance Report'],
       ['Generated', new Date().toLocaleString()],
       ['Scope', role === 'COORDINATOR' ? 'My students' : 'Organization'],
       [],

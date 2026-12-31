@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
         organization = org;
       }
       const organizationSlug = organization?.slug ?? null;
-      const organizationName = organization?.name ?? 'GeniusUp';
+      const organizationName = organization?.name ?? 'GeniusOS';
       const organizationLogoUrl = organization?.logo_url ?? null;
 
       const { data: existingProfile } = await admin
@@ -160,7 +160,7 @@ Deno.serve(async (req: Request) => {
       if (profileError) return json({ error: profileError.message }, 400);
 
       let slug: string | null = null;
-      let organizationName = 'GeniusUp';
+      let organizationName = 'GeniusOS';
       let organizationLogoUrl: string | null = null;
       if (target.organization_id) {
         const { data: org } = await admin

@@ -131,11 +131,11 @@ function extractFromAddress(configured: string): string {
 }
 
 function buildFromAddress(orgName: string): string {
-  const configured = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusUp <onboarding@resend.dev>';
+  const configured = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusOS <onboarding@resend.dev>';
   const address = extractFromAddress(configured);
   if (address.toLowerCase() === 'onboarding@resend.dev') return configured;
-  const displayName = sanitizeFromName(orgName) || 'GeniusUp';
-  return `${displayName} via GeniusUp <${address}>`;
+  const displayName = sanitizeFromName(orgName) || 'GeniusOS';
+  return `${displayName} via GeniusOS <${address}>`;
 }
 
 function renderReminderEmail(params: {
@@ -198,9 +198,9 @@ function renderReminderEmail(params: {
             <table role="presentation" cellspacing="0" cellpadding="0">
               <tr>
                 <td valign="middle" style="padding-right:10px;">
-                  <img src="${geniusUpLogoUrl}" alt="GeniusUp" width="22" height="22" style="display:block;width:22px;height:22px;object-fit:contain;" />
+                  <img src="${geniusUpLogoUrl}" alt="GeniusOS" width="22" height="22" style="display:block;width:22px;height:22px;object-fit:contain;" />
                 </td>
-                <td valign="middle" style="font-size:12px;color:#64748B;">Powered by <strong style="color:#1E71B8;">GeniusUp</strong></td>
+                <td valign="middle" style="font-size:12px;color:#64748B;">Powered by <strong style="color:#1E71B8;">GeniusOS</strong></td>
               </tr>
             </table>
           </div>
@@ -210,7 +210,7 @@ function renderReminderEmail(params: {
   </body>
 </html>`;
 
-  const text = `Hi ${studentName},\n\n${orgName} has invited you to submit your latest marks and wellness update.\n\nSubmit your update: ${link}\n\nNo password or login is needed. Please do not forward this private link.\n\nPowered by GeniusUp`;
+  const text = `Hi ${studentName},\n\n${orgName} has invited you to submit your latest marks and wellness update.\n\nSubmit your update: ${link}\n\nNo password or login is needed. Please do not forward this private link.\n\nPowered by GeniusOS`;
 
   return { subject, html, text };
 }
@@ -372,7 +372,7 @@ Deno.serve(async (req: Request) => {
       const result = await sendReminderEmail({
         to: student.email,
         studentName: `${student.first_name} ${student.last_name}`.trim(),
-        orgName: org?.name ?? 'GeniusUp',
+        orgName: org?.name ?? 'GeniusOS',
         orgLogoUrl: org?.logo_url ?? null,
         origin,
         link,

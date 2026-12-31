@@ -121,12 +121,12 @@ function extractFromAddress(configured: string): string {
   return (match?.[1] ?? configured).trim();
 }
 
-function buildFromAddress(displayName = 'GeniusUp'): string {
-  const configured = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusUp <onboarding@resend.dev>';
+function buildFromAddress(displayName = 'GeniusOS'): string {
+  const configured = Deno.env.get('REMINDER_FROM_EMAIL') ?? 'GeniusOS <onboarding@resend.dev>';
   const address = extractFromAddress(configured);
   if (address.toLowerCase() === 'onboarding@resend.dev') return configured;
-  const safeName = sanitizeFromName(displayName) || 'GeniusUp';
-  return `${safeName} via GeniusUp <${address}>`;
+  const safeName = sanitizeFromName(displayName) || 'GeniusOS';
+  return `${safeName} via GeniusOS <${address}>`;
 }
 
 async function sendAccountEmail(params: {
@@ -144,7 +144,7 @@ async function sendAccountEmail(params: {
   if (!apiKey) return { ok: false, error: 'RESEND_API_KEY is not configured' };
 
   const kind = params.kind ?? 'credentials';
-  const orgName = params.organizationName?.trim() || 'GeniusUp';
+  const orgName = params.organizationName?.trim() || 'GeniusOS';
   const firstName = escapeHtml(params.name.trim().split(/\s+/)[0] || params.name);
   const safeOrg = escapeHtml(orgName);
   const safeEmail = escapeHtml(params.email);
@@ -177,17 +177,17 @@ async function sendAccountEmail(params: {
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px;"><tr><td style="padding:16px;background:#F8FAFC;border:1px solid #E6ECF5;border-radius:16px;">
 <p style="margin:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#64748B;font-weight:800;">Email</p><p style="margin:0 0 14px;font-size:15px;font-weight:700;">${safeEmail}</p>
 <p style="margin:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#64748B;font-weight:800;">Temporary password</p><p style="margin:0 0 14px;font-size:15px;font-family:Consolas,monospace;font-weight:800;word-break:break-all;">${safePassword}</p>
-<p style="margin:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#64748B;font-weight:800;">Login URL</p><p style="margin:0;font-size:13px;word-break:break-all;"><a href="${safeLogin}" style="color:#1E71B8;font-weight:700;">${safeLogin}</a></p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 0;"><tr><td style="border-radius:999px;background:#1E71B8;"><a href="${safeLogin}" style="display:inline-block;padding:12px 22px;color:#fff;font-size:14px;font-weight:700;text-decoration:none;">Sign in to GeniusOS</a></td></tr></table>
 </td></tr></table>
 <p style="margin:0;font-size:13px;color:#94A3B8;">If you did not request this, please contact your administrator.</p>
 </div>
 <div style="padding:20px 32px;border-top:1px solid #EEF2F7;background:#FBFCFE;"><table role="presentation" cellspacing="0" cellpadding="0"><tr>
-<td valign="middle" style="padding-right:10px;"><img src="${platformLogoUrl}" alt="GeniusUp" width="22" height="22" style="display:block;width:22px;height:22px;object-fit:contain;" /></td>
-<td valign="middle" style="font-size:12px;color:#64748B;">Powered by <strong style="color:#1E71B8;">GeniusUp</strong></td>
+<td valign="middle" style="padding-right:10px;"><img src="${platformLogoUrl}" alt="GeniusOS" width="22" height="22" style="display:block;width:22px;height:22px;object-fit:contain;" /></td>
+<td valign="middle" style="font-size:12px;color:#64748B;">Powered by <strong style="color:#1E71B8;">GeniusOS</strong></td>
 </tr></table></div>
 </td></tr></table></body></html>`;
 
-  const text = `Hi ${params.name},\n\n${kind === 'reset' ? 'We received a request to reset your password.' : 'Your account has been created.'} Use the temporary password below to sign in, then change it immediately.\n\nEmail: ${params.email}\nTemporary password: ${params.tempPassword}\nLogin URL: ${params.loginUrl}\n\nIf you did not request this, please contact your administrator.\n\nPowered by GeniusUp`;
+  const text = `Hi ${params.name},\n\n${kind === 'reset' ? 'We received a request to reset your password.' : 'Your account has been created.'} Use the temporary password below to sign in, then change it immediately.\n\nEmail: ${params.email}\nTemporary password: ${params.tempPassword}\nSign in using the button in this email.\n\nIf you did not request this, please contact your administrator.\n\nPowered by GeniusOS`;
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',

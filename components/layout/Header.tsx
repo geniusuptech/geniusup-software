@@ -68,7 +68,7 @@ export const Header: React.FC<{ onNavigate?: (page: PageID) => void }> = ({ onNa
             </div>
           </>
         ) : (
-          <p className="text-sm font-bold text-gray-900">GeniusUp Platform</p>
+          <p className="text-sm font-bold text-gray-900">GeniusOS Platform</p>
         )}
       </div>
 

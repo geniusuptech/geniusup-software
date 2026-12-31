@@ -1014,7 +1014,7 @@ export const OrganizationsPage: React.FC = () => {
             title="Organizations"
             subtitle="All organizations on the platform"
             fileName="organizations"
-            orgName="GeniusUp Platform"
+            orgName="GeniusOS Platform"
             headers={['Organization', 'Slug', 'Org Admins', 'Primary Admin Email', 'Coordinators', 'Students', 'Active']}
             rows={organizations.map((org) => [
               org.name,

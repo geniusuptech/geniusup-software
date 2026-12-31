@@ -27,7 +27,7 @@ const SplashScreen: React.FC<{ logoUrl?: string | null; name?: string | null }> 
     <div className="flex flex-col items-center space-y-4">
       <img
         src={logoUrl || '/logo.png'}
-        alt={name || 'GeniusUp'}
+        alt={name || 'GeniusOS'}
         className="h-14 w-auto max-w-[220px] object-contain"
       />
       {name && logoUrl && (

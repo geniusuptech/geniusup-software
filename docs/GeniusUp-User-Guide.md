@@ -1,14 +1,16 @@
-# GeniusUp User Guide
+# GeniusOS User Guide
+
+![GeniusOS logo](../public/logo.png)
 
 **For organization administrators and coordinators**
 
-GeniusUp helps universities, colleges, foundations, and student-support organizations collect structured student updates, monitor wellbeing and academic progress, and turn that activity into clear reports for leadership, funders, and partners.
+GeniusOS helps universities, colleges, foundations, and student-support organizations collect structured student updates, monitor wellbeing and academic progress, and turn that activity into clear reports for leadership, funders, and partners.
 
 This guide explains what each role can do, how to use the platform day to day, and how student data is protected.
 
 ---
 
-## 1. What GeniusUp does
+## 1. What GeniusOS does
 
 Students receive a personal submission link and can submit:
 
@@ -28,7 +30,7 @@ Staff can then see:
 - Cohort, subject, risk, trend, and compliance reports
 - CSV, Excel, and PDF exports for analysis and reporting
 
-GeniusUp is designed so organizations can demonstrate whether student-support investments are improving participation, wellbeing, and academic outcomes.
+GeniusOS is designed so organizations can demonstrate whether student-support investments are improving participation, wellbeing, and academic outcomes.
 
 ---
 
@@ -69,7 +71,7 @@ Students do not need a dashboard login. They use a personal submission link sent
 
 ## 3. Getting started
 
-1. Open the GeniusUp web app.
+1. Open the GeniusOS web app.
 2. Sign in with your organization account.
 3. If you are an administrator, confirm your organization name appears correctly in the top/side navigation.
 4. If you are a coordinator, confirm you only see students assigned to you.
@@ -224,7 +226,7 @@ Students can submit whenever they use the link. There is no fixed weekly or mont
 
 ## 7. Reports and exports for organizations
 
-GeniusUp exports are designed for real reporting, not just raw data dumps.
+GeniusOS exports are designed for real reporting, not just raw data dumps.
 
 You can export:
 
@@ -242,7 +244,7 @@ Exports are available as:
 - **Excel** — formatted workbook for reports and sharing
 - **PDF** — polished branded document for meetings, boards, funders, or universities
 
-PDF and Excel exports include organization branding where available and a “Powered by GeniusUp” footer.
+PDF and Excel exports include organization branding where available and a “Powered by GeniusOS” footer.
 
 ### How organizations can use the data
 
@@ -262,7 +264,7 @@ This helps organizations prove impact to universities, funders, boards, and part
 
 ## 8. How student data is protected
 
-GeniusUp is built around organization separation and role-based access.
+GeniusOS is built around organization separation and role-based access.
 
 Key protections include:
 
@@ -281,7 +283,7 @@ Organizations should still follow their own privacy policies and legal obligatio
 
 **GDPR** is the European Union’s *General Data Protection Regulation*. It sets strict rules for handling personal data of people in the EU/EEA, including consent, security, breach notification, access, correction, and deletion rights.
 
-GeniusUp is designed to support these responsibilities through organization separation, role-based access, staff-controlled communication, secure student links, controlled exports, and evidence that is only visible to authorized staff. For formal compliance, your organization should still complete its own privacy assessment and, where needed, sign a data processing agreement with GeniusUp.
+GeniusOS is designed to support these responsibilities through organization separation, role-based access, staff-controlled communication, secure student links, controlled exports, and evidence that is only visible to authorized staff. For formal compliance, your organization should still complete its own privacy assessment and, where needed, sign a data processing agreement with GeniusOS.
 
 ---
 
@@ -289,7 +291,7 @@ GeniusUp is designed to support these responsibilities through organization sepa
 
 ### Where is student data hosted?
 
-GeniusUp runs on managed cloud infrastructure. We can confirm the current hosting region, subprocessors, and data-residency options during onboarding or security review.
+GeniusOS runs on managed cloud infrastructure. We can confirm the current hosting region, subprocessors, and data-residency options during onboarding or security review.
 
 ### Is data encrypted?
 
@@ -301,17 +303,17 @@ Access is role-based. Coordinators see only students assigned to them. Organizat
 
 ### Can we export or delete data?
 
-Authorized staff can export sections as CSV, Excel, or PDF. For full organization offboarding, bulk deletion, or retention requests, contact GeniusUp support so we can handle it under your agreement.
+Authorized staff can export sections as CSV, Excel, or PDF. For full organization offboarding, bulk deletion, or retention requests, contact GeniusOS support so we can handle it under your agreement.
 
 ### Do you keep audit logs?
 
-GeniusUp tracks key account and submission activity needed for operations and support. For formal audit requirements, we can review what activity evidence is available and how it can be provided.
+GeniusOS tracks key account and submission activity needed for operations and support. For formal audit requirements, we can review what activity evidence is available and how it can be provided.
 
 ### What happens if there is a security incident?
 
-Report suspected incidents to GeniusUp support immediately. We follow our incident-response and contractual obligations, including breach-notification duties where applicable.
+Report suspected incidents to GeniusOS support immediately. We follow our incident-response and contractual obligations, including breach-notification duties where applicable.
 
-### Can GeniusUp integrate with our systems?
+### Can GeniusOS integrate with our systems?
 
 Standard exports are CSV, Excel, and PDF. API or deeper integration options can be discussed for larger deployments.
 
@@ -362,4 +364,4 @@ Prepare your privacy notice, consent wording where required, coordinator assignm
 
 ## 12. Support
 
-For onboarding, training, or support, contact the GeniusUp team through your usual support channel.
+For onboarding, training, or support, contact the GeniusOS team through your usual support channel.

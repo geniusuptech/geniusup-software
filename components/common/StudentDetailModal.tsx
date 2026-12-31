@@ -17,6 +17,15 @@ import type { StudentWithCoordinator, SubmissionWithStudent } from '../../types'
 import type { StudentPerformance } from '../../utils/globalState';
 import { hasPendingReminderSubmission, pendingReminderCount } from '../../utils/studentUtils';
 import { ExportMenu } from './ExportMenu';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 
 type DetailTab = 'overview' | 'submissions' | 'evidence';
 
@@ -128,6 +137,18 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   const history = useMemo(
     () => submissions.slice().sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime()),
     [submissions],
+  );
+  const marksTrend = useMemo(
+    () => history
+      .slice()
+      .sort((a, b) => new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime())
+      .map((submission) => ({
+        label: formatDate(submission.submitted_at),
+        avg: submissionAvg(submission),
+        wellness: wellnessOf(submission),
+      }))
+      .filter((point) => point.avg !== null),
+    [history],
   );
   const notes = useMemo(
     () => history.filter((submission) => submission.notes?.trim()),
@@ -356,6 +377,39 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                         )}
                       </div>
                     )}
+
+                    <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-xs font-black uppercase tracking-widest text-gray-400">Marks trend</h4>
+                          <p className="text-[11px] text-gray-500 mt-1">Average score across this student's submissions.</p>
+                        </div>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{marksTrend.length} points</span>
+                      </div>
+                      <div className="p-4">
+                        {marksTrend.length < 2 ? (
+                          <p className="text-sm text-gray-400 py-8 text-center">Not enough submissions yet to show a trend.</p>
+                        ) : (
+                          <div className="h-52">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <LineChart data={marksTrend} margin={{ left: -18, right: 12, top: 10, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F7" />
+                                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                                <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} axisLine={false} />
+                                <Tooltip
+                                  formatter={(value: number | undefined, name: string) => [name === 'avg' ? `${(value ?? 0).toFixed(1)}%` : `${(value ?? 0).toFixed(1)}/5`, name === 'avg' ? 'Avg score' : 'Wellness']}
+                                  labelFormatter={(label) => `Submitted ${label}`}
+                                  contentStyle={{ borderRadius: 12, border: '1px solid #E5E7EB', fontSize: 12, fontWeight: 700 }}
+                                />
+                                <Line type="monotone" dataKey="avg" stroke="#1E71B8" strokeWidth={3} dot={{ r: 3, fill: '#1E71B8' }} activeDot={{ r: 5 }} name="Avg score" connectNulls />
+                                <Line type="monotone" dataKey="wellness" stroke="#F59E0B" strokeWidth={2} dot={false} activeDot={{ r: 4 }} name="Wellness" connectNulls yAxisId="wellness" />
+                                <YAxis yAxisId="wellness" orientation="right" domain={[0, 5]} hide />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
                     <div className="rounded-2xl border border-gray-100 overflow-hidden">
                       <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">

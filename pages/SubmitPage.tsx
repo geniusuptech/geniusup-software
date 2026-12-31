@@ -238,7 +238,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
               {org?.logo_url ? (
                 <img src={org.logo_url} alt={org.name} className="h-14 w-auto max-w-[180px] object-contain mb-3" />
               ) : (
-                <img src="/logo.png" alt="GeniusUp" className="h-10 w-auto object-contain mb-3" />
+                <img src="/logo.png" alt="GeniusOS" className="h-10 w-auto object-contain mb-3" />
               )}
               {org && <p className="text-sm font-bold text-[#1E71B8]">{org.name}</p>}
             </div>
@@ -471,7 +471,7 @@ export const SubmitPage: React.FC<{ token: string }> = ({ token }) => {
               </form>
             )}
 
-            <div className="text-center text-sm text-gray-500 mt-10">Powered by GeniusUp</div>
+            <div className="text-center text-sm text-gray-500 mt-10">Powered by GeniusOS</div>
           </div>
         </div>
       </div>
