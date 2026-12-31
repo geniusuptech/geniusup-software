@@ -311,6 +311,8 @@ export interface SubmissionWithStudent extends StudentSubmission {
 export interface OrgMatrixRow extends Organization {
   admin_name: string | null;
   admin_email: string | null;
+  admin_profiles: Profile[];
+  admin_count: number;
   coordinator_count: number;
   student_count: number;
 }

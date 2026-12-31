@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useAuth } from '../services/authService';
+import { useAuth, requestPasswordReset } from '../services/authService';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -27,13 +27,37 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
 
   const validateEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setNotice('');
+    if (!validateEmail(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    setSubmitting(true);
+    const result = await requestPasswordReset(email);
+    setSubmitting(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setNotice('If an account exists for this email, a temporary password has been sent. Check your inbox and spam folder.');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
+    if (mode === 'forgot') {
+      await handleForgotPassword();
+      return;
+    }
     if (!validateEmail(email)) {
       setError('Please enter a valid email address.');
       return;
@@ -155,7 +179,7 @@ export const LoginPage: React.FC = () => {
                   animate="show"
                   className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight"
                 >
-                  Welcome back
+                  {mode === 'forgot' ? 'Reset password' : 'Welcome back'}
                 </motion.h1>
                 <motion.p
                   custom={1}
@@ -164,7 +188,9 @@ export const LoginPage: React.FC = () => {
                   animate="show"
                   className="text-sm text-gray-500 mt-1.5 mb-8"
                 >
-                  Enter your credentials to continue
+                  {mode === 'forgot'
+                    ? 'Enter your account email and we will send a temporary password'
+                    : 'Enter your credentials to continue'}
                 </motion.p>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -175,6 +201,15 @@ export const LoginPage: React.FC = () => {
                       className="bg-red-50 border border-red-100 text-red-600 text-sm font-medium px-4 py-3 rounded-2xl"
                     >
                       {error}
+                    </motion.div>
+                  )}
+                  {notice && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      className="bg-emerald-50 border border-emerald-100 text-emerald-700 text-sm font-medium px-4 py-3 rounded-2xl"
+                    >
+                      {notice}
                     </motion.div>
                   )}
 
@@ -193,50 +228,62 @@ export const LoginPage: React.FC = () => {
                     />
                   </motion.div>
 
-                  <motion.div custom={3} variants={fadeUp} initial="hidden" animate="show" className="relative">
-                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#1E71B8]">
-                      <Lock size={18} />
-                    </div>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      placeholder="Password"
-                      autoComplete="current-password"
-                      className="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-[#DCE6F2] bg-gray-50/60 text-sm font-medium text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-[#1E71B8] focus:ring-4 focus:ring-[#1E71B8]/10 outline-none transition-all"
-                    />
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.85 }}
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#1E71B8] transition-colors"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </motion.button>
-                  </motion.div>
-
-                  <motion.div
-                    custom={4}
-                    variants={fadeUp}
-                    initial="hidden"
-                    animate="show"
-                    className="flex items-center justify-between px-1"
-                  >
-                    <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
+                  {mode === 'login' && (
+                    <motion.div custom={3} variants={fadeUp} initial="hidden" animate="show" className="relative">
+                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#1E71B8]">
+                        <Lock size={18} />
+                      </div>
                       <input
-                        type="checkbox"
-                        checked={remember}
-                        onChange={(e) => setRemember(e.target.checked)}
-                        className="accent-[#1E71B8] w-4 h-4 rounded"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        placeholder="Password"
+                        autoComplete="current-password"
+                        className="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-[#DCE6F2] bg-gray-50/60 text-sm font-medium text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-[#1E71B8] focus:ring-4 focus:ring-[#1E71B8]/10 outline-none transition-all"
                       />
-                      Remember me
-                    </label>
-                    <a href="#" className="text-xs text-[#1E71B8] hover:underline font-semibold">
-                      Reset password?
-                    </a>
-                  </motion.div>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.85 }}
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#1E71B8] transition-colors"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </motion.button>
+                    </motion.div>
+                  )}
+
+                  {mode === 'login' && (
+                    <motion.div
+                      custom={4}
+                      variants={fadeUp}
+                      initial="hidden"
+                      animate="show"
+                      className="flex items-center justify-between px-1"
+                    >
+                      <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={remember}
+                          onChange={(e) => setRemember(e.target.checked)}
+                          className="accent-[#1E71B8] w-4 h-4 rounded"
+                        />
+                        Remember me
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('forgot');
+                          setError('');
+                          setNotice('');
+                        }}
+                        className="text-xs text-[#1E71B8] hover:underline font-semibold"
+                      >
+                        Reset password?
+                      </button>
+                    </motion.div>
+                  )}
 
                   <motion.div custom={5} variants={fadeUp} initial="hidden" animate="show">
                     <motion.button
@@ -248,7 +295,11 @@ export const LoginPage: React.FC = () => {
                     >
                       {submitting ? (
                         <>
-                          <Loader2 size={16} className="animate-spin" /> Signing in...
+                          <Loader2 size={16} className="animate-spin" /> {mode === 'forgot' ? 'Sending...' : 'Signing in...'}
+                        </>
+                      ) : mode === 'forgot' ? (
+                        <>
+                          Email temporary password <ArrowRight size={16} />
                         </>
                       ) : (
                         <>
@@ -258,6 +309,20 @@ export const LoginPage: React.FC = () => {
                     </motion.button>
                   </motion.div>
                 </form>
+
+                {mode === 'forgot' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError('');
+                      setNotice('');
+                    }}
+                    className="w-full mt-4 text-center text-xs text-[#1E71B8] hover:underline font-semibold"
+                  >
+                    Back to sign in
+                  </button>
+                )}
 
                 <motion.p
                   initial={{ opacity: 0 }}

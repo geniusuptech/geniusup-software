@@ -11,3 +11,9 @@ verify_jwt = true
 
 [functions.manage-coordinators]
 verify_jwt = true
+
+[functions.manage-admin-users]
+verify_jwt = true
+
+[functions.request-password-reset]
+verify_jwt = false

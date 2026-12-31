@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { corsHeaders, json, preflight } from '../_shared/cors.ts';
+import { sendAccountEmail } from '../_shared/email.ts';
 import {
   appOrigin,
   createAdminClient,
@@ -24,6 +25,8 @@ interface Credential {
   email: string;
   temp_password: string;
   login_url: string;
+  email_sent?: boolean;
+  email_error?: string;
 }
 
 interface RowError {
@@ -81,7 +84,7 @@ Deno.serve(async (req: Request) => {
         let organizationId: string;
         const { data: existingOrg } = await admin
           .from('organizations')
-          .select('id')
+          .select('id, logo_url')
           .eq('slug', slug)
           .maybeSingle();
 
@@ -106,11 +109,14 @@ Deno.serve(async (req: Request) => {
         // Reuse an existing auth user if the email is already registered.
         const { data: existingProfile } = await admin
           .from('profiles')
-          .select('id')
+          .select('id, role')
           .eq('email', email)
           .maybeSingle();
 
         let userId: string;
+        if (existingProfile?.role === 'SUPER_ADMIN') {
+          throw new Error('This email belongs to a super admin and cannot be used for an organization admin');
+        }
         if (existingProfile) {
           userId = existingProfile.id;
           const { error: authError } = await admin.auth.admin.updateUserById(userId, {
@@ -159,12 +165,30 @@ Deno.serve(async (req: Request) => {
           }
         }
 
+        const credentialLoginUrl = `${origin}/?org=${encodeURIComponent(slug)}`;
+        const displayName = `${firstName} ${lastName}`.trim();
+        const emailLogoUrl = logoUrl || existingOrg?.logo_url || null;
+        const emailResult = await sendAccountEmail({
+          to: email,
+          name: displayName,
+          email,
+          tempPassword,
+          loginUrl: credentialLoginUrl,
+          organizationName: orgName,
+          logoUrl: emailLogoUrl,
+          platformLogoUrl: `${origin}/logo.png`,
+          kind: 'credentials',
+        });
+        if (!emailResult.ok) console.error('Org admin credentials email failed:', emailResult.error);
+
         credentials.push({
           org_name: orgName,
           slug,
           email,
           temp_password: tempPassword,
-          login_url: `${origin}/?org=${encodeURIComponent(slug)}`,
+          login_url: credentialLoginUrl,
+          email_sent: emailResult.ok,
+          email_error: emailResult.ok ? undefined : emailResult.error,
         });
       } catch (err) {
         errors.push({

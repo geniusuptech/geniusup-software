@@ -8,12 +8,13 @@ import {
   Building2,
   BarChart3,
   Receipt,
+  ShieldCheck,
 } from 'lucide-react';
 import type { StaffMessage, UserRole } from '../../types';
 import { useAuth } from '../../services/authService';
 import { getGlobalStaffMessages, subscribeToStaffMessages } from '../../utils/globalState';
 
-export type PageID = 'dashboard' | 'organizations' | 'students' | 'coordinators' | 'reports' | 'billing' | 'settings' | 'messages';
+export type PageID = 'dashboard' | 'organizations' | 'super-admins' | 'students' | 'coordinators' | 'reports' | 'billing' | 'settings' | 'messages';
 
 interface NavItem {
   label: string;
@@ -25,6 +26,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   SUPER_ADMIN: [
     { label: 'Dashboard', icon: LayoutDashboard, id: 'dashboard' },
     { label: 'Organizations', icon: Building2, id: 'organizations' },
+    { label: 'Super Admins', icon: ShieldCheck, id: 'super-admins' },
     { label: 'Billing', icon: Receipt, id: 'billing' },
     { label: 'Settings', icon: Settings, id: 'settings' },
   ],

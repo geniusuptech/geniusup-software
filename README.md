@@ -26,7 +26,7 @@ Multi-tenant React dashboard with Supabase auth, RLS-scoped data, role-gated org
 
 ## Role views
 
-- Super Admin: org matrix + org CSV importer (Copy + WhatsApp credential output).
+- Super Admin: org matrix + org CSV importer (Copy + WhatsApp credential output), organization admin management, and super admin account management.
 - Org Admin: student CSV importer with coordinator matching/flagging, Add Student, Copy Link / Resend Link, coordinator management, Settings.
 - Coordinator: strictly scoped to `coordinator_id = user.id`, Copy Link / Resend Link, Settings.
 - Public student submission route: `/submit/:token`, served via SPA `_redirects`.
@@ -44,6 +44,8 @@ Multi-tenant React dashboard with Supabase auth, RLS-scoped data, role-gated org
 - Edge Functions:
   - `bulk-onboard-orgs`
   - `manage-coordinators`
+  - `manage-admin-users`
+  - `request-password-reset`
   - `submit-student-marks`
   - `send-submission-reminders`
 - Supabase config: `supabase/config.toml`
@@ -90,11 +92,13 @@ Multi-tenant React dashboard with Supabase auth, RLS-scoped data, role-gated org
    ```bash
    supabase functions deploy bulk-onboard-orgs
    supabase functions deploy manage-coordinators
+   supabase functions deploy manage-admin-users
+   supabase functions deploy request-password-reset
    supabase functions deploy submit-student-marks
    supabase functions deploy send-submission-reminders
    ```
 
-   `verify_jwt` settings live in `supabase/config.toml` (`submit-student-marks` and `send-submission-reminders` are public/token-authenticated; the other two require a user JWT).
+   `verify_jwt` settings live in `supabase/config.toml` (`submit-student-marks`, `send-submission-reminders`, and `request-password-reset` are public/token-authenticated; the other functions require a user JWT).
 
 3. Set function secrets:
 

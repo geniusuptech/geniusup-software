@@ -132,28 +132,24 @@ export async function refreshOrganizations(): Promise<void> {
 
   const [orgsRes, profilesRes, studentsRes] = await Promise.all([
     supabase.from('organizations').select('*').order('name', { ascending: true }),
-    supabase
-      .from('profiles')
-      .select('id, organization_id, role, first_name, last_name, email, status'),
+    supabase.from('profiles').select('*'),
     supabase.from('students').select('id, organization_id, coordinator_id'),
   ]);
 
   if (orgsRes.error) console.error('Failed to load organizations:', orgsRes.error.message);
 
   const orgs = (orgsRes.data ?? []) as Organization[];
-  const profiles = (profilesRes.data ?? []) as Pick<
-    Profile,
-    'id' | 'organization_id' | 'role' | 'first_name' | 'last_name' | 'email' | 'status'
-  >[];
+  const profiles = (profilesRes.data ?? []) as Profile[];
   const students = (studentsRes.data ?? []) as Pick<
     StudentRecord,
     'id' | 'organization_id' | 'coordinator_id'
   >[];
 
   const rows: OrgMatrixRow[] = orgs.map((org) => {
-    const admin = profiles.find(
+    const admins = profiles.filter(
       (p) => p.organization_id === org.id && p.role === 'ORG_ADMIN',
     );
+    const admin = admins[0];
     const coordinatorCount = profiles.filter(
       (p) => p.organization_id === org.id && p.role === 'COORDINATOR',
     ).length;
@@ -163,6 +159,8 @@ export async function refreshOrganizations(): Promise<void> {
       ...org,
       admin_name: admin ? `${admin.first_name} ${admin.last_name}`.trim() : null,
       admin_email: admin?.email ?? null,
+      admin_profiles: admins,
+      admin_count: admins.length,
       coordinator_count: coordinatorCount,
       student_count: studentCount,
     };

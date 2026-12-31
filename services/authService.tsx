@@ -42,6 +42,29 @@ export async function resolveLoginBranding(): Promise<OrgBranding | null> {
   return (row as OrgBranding) ?? null;
 }
 
+export async function requestPasswordReset(email: string): Promise<{ error?: string }> {
+  if (!isSupabaseConfigured) {
+    return { error: 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.' };
+  }
+  const { data, error } = await supabase.functions.invoke('request-password-reset', {
+    body: { email: email.trim().toLowerCase(), origin: window.location.origin },
+  });
+  if (error) {
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const parsed = await ctx.json();
+        if (parsed?.error) return { error: String(parsed.error) };
+      }
+    } catch {
+      // ignore
+    }
+    return { error: error.message };
+  }
+  if (data?.error) return { error: String(data.error) };
+  return {};
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(true);

@@ -14,6 +14,7 @@ import { CoordinatorsPage } from './pages/CoordinatorsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { BillingPage } from './pages/BillingPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
+import { SuperAdminsPage } from './pages/SuperAdminsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SubmitPage } from './pages/SubmitPage';
 import type { UserRole } from './types';
@@ -39,7 +40,7 @@ const SplashScreen: React.FC<{ logoUrl?: string | null; name?: string | null }> 
 );
 
 const ALLOWED_PAGES: Record<UserRole, PageID[]> = {
-  SUPER_ADMIN: ['dashboard', 'organizations', 'billing', 'settings'],
+  SUPER_ADMIN: ['dashboard', 'organizations', 'super-admins', 'billing', 'settings'],
   ORG_ADMIN: ['dashboard', 'students', 'coordinators', 'reports', 'settings'],
   COORDINATOR: ['dashboard', 'students', 'reports', 'settings'],
 };
@@ -115,6 +116,7 @@ const AuthenticatedApp: React.FC = () => {
         <main className="flex-1 overflow-y-auto">
           {page === 'dashboard' && <DashboardPage onNavigate={setActivePage} />}
           {page === 'organizations' && profile.role === 'SUPER_ADMIN' && <OrganizationsPage />}
+          {page === 'super-admins' && profile.role === 'SUPER_ADMIN' && <SuperAdminsPage />}
           {page === 'students' && profile.role !== 'SUPER_ADMIN' && <StudentsPage />}
           {page === 'coordinators' && profile.role === 'ORG_ADMIN' && <CoordinatorsPage />}
           {page === 'reports' && profile.role !== 'SUPER_ADMIN' && <ReportsPage />}

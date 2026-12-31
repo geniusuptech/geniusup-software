@@ -17,6 +17,7 @@ import {
 import { StatCard } from '../components/common/StatCard';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { ExportMenu } from '../components/common/ExportMenu';
+import { AdminAccountsManager } from '../components/common/AdminAccountsManager';
 import { supabase } from '../services/supabase';
 import {
   getGlobalOrganizations,
@@ -101,6 +102,7 @@ export const OrganizationsPage: React.FC = () => {
   const [editSaving, setEditSaving] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
   const [editError, setEditError] = useState('');
+  const [adminsOrg, setAdminsOrg] = useState<OrgMatrixRow | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [addName, setAddName] = useState('');
@@ -967,6 +969,39 @@ export const OrganizationsPage: React.FC = () => {
         </div>
       )}
 
+      {/* Organization Administrators Modal */}
+      {adminsOrg && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[210] flex items-center justify-center p-4">
+          <div className="bg-gray-50 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-6 bg-blue-600 rounded-full" />
+                <div>
+                  <h3 className="font-black text-gray-900 tracking-tight uppercase text-sm">
+                    Organization Administrators
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">{adminsOrg.name}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setAdminsOrg(null)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto">
+              <AdminAccountsManager
+                targetRole="ORG_ADMIN"
+                organizationId={adminsOrg.id}
+                organizationName={adminsOrg.name}
+                onChanged={() => void refreshOrganizations()}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Organizations</h1>
@@ -980,11 +1015,11 @@ export const OrganizationsPage: React.FC = () => {
             subtitle="All organizations on the platform"
             fileName="organizations"
             orgName="GeniusUp Platform"
-            headers={['Organization', 'Slug', 'Org Admin', 'Admin Email', 'Coordinators', 'Students', 'Active']}
+            headers={['Organization', 'Slug', 'Org Admins', 'Primary Admin Email', 'Coordinators', 'Students', 'Active']}
             rows={organizations.map((org) => [
               org.name,
               org.slug,
-              org.admin_name || '—',
+              org.admin_count,
               org.admin_email || '—',
               org.coordinator_count,
               org.student_count,
@@ -1064,7 +1099,10 @@ export const OrganizationsPage: React.FC = () => {
                       {org.admin_name || org.admin_email ? (
                         <div className="leading-tight">
                           <p className="text-sm font-semibold text-gray-800">{org.admin_name || '—'}</p>
-                          <p className="text-xs text-gray-400">{org.admin_email || ''}</p>
+                          <p className="text-xs text-gray-400">
+                            {org.admin_email || ''}
+                            {org.admin_count > 1 ? ` · +${org.admin_count - 1} more` : ''}
+                          </p>
                         </div>
                       ) : (
                         <span className="text-sm text-gray-400">—</span>
@@ -1088,12 +1126,21 @@ export const OrganizationsPage: React.FC = () => {
                       </button>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => openEdit(org)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
-                      >
-                        <Pencil size={14} /> Edit
-                      </button>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAdminsOrg(org)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors"
+                        >
+                          <Users size={14} /> Admins
+                        </button>
+                        <button
+                          onClick={() => openEdit(org)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
+                        >
+                          <Pencil size={14} /> Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
